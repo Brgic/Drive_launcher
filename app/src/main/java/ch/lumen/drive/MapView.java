@@ -28,7 +28,8 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * Eigene, schlanke Live-Karte (OpenStreetMap-Daten über CARTO-Kacheln).
+ * Eigene, schlanke Live-Karte: Landeskarte von swisstopo (frei, ohne Schlüssel) in der Schweiz,
+ * OpenStreetMap ausserhalb. Nachts wird die Karte per Farbfilter dunkel dargestellt.
  * Folgt der Position, dreht optional in Fahrtrichtung, zoomt je nach Tempo.
  * Bereits geladene Kacheln liegen auf dem Gerät und funktionieren offline.
  */
@@ -39,8 +40,14 @@ final class MapView extends View {
         void onFollowChanged(boolean follow);
     }
 
-    private static final int MIN_Z = 3, MAX_Z = 19;
-    private static final long DISK_LIMIT = 150L * 1024 * 1024;
+    private static final int MIN_Z = 3, MAX_Z = 18;
+    private static final long DISK_LIMIT = 700L * 1024 * 1024;
+    static final int SRC_SWISS = 0, SRC_OSM = 1;
+    static final String[] SRC_NAMES = {"Landeskarte (swisstopo)", "OpenStreetMap"};
+
+    interface Progress {
+        void onProgress(int done, int total, boolean finished);
+    }
 
     private final Paint tilePaint = new Paint(Paint.FILTER_BITMAP_FLAG);
     private final Paint arrowFill = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -61,6 +68,9 @@ final class MapView extends View {
 
     private Callbacks cb;
     private boolean night = true;
+    private int source = SRC_SWISS;
+    private volatile boolean prefetching;
+    private final android.graphics.ColorMatrixColorFilter nightFilter = nightFilter();
     private boolean headingUp = true;
     private boolean autoZoom = true;
 
@@ -83,8 +93,8 @@ final class MapView extends View {
                 return b.getByteCount() / 1024;
             }
         };
-        tilePx = Math.round(256 * c.getResources().getDisplayMetrics().density);
-        if (tilePx < 256) tilePx = 256;
+        // 256-px-Kacheln, auf dichten Bildschirmen etwas vergrössert (bleibt lesbar)
+        tilePx = Math.round(256 * Math.max(1f, Math.min(2f, c.getResources().getDisplayMetrics().density)));
         arrowFill.setStyle(Paint.Style.FILL);
         arrowStroke.setStyle(Paint.Style.STROKE);
         arrowStroke.setColor(Color.WHITE);
@@ -126,12 +136,14 @@ final class MapView extends View {
         cb = c;
     }
 
-    void configure(boolean night, int accent, boolean headingUp, boolean autoZoom, int zoom) {
-        if (this.night != night) {
+    void configure(boolean night, int accent, boolean headingUp, boolean autoZoom, int zoom, int source) {
+        if (this.source != source) {
             mem.evictAll();
             failed.clear();
         }
+        this.source = source;
         this.night = night;
+        tilePaint.setColorFilter(night ? nightFilter : null);
         this.headingUp = headingUp;
         this.autoZoom = autoZoom;
         this.zoom = clampZ(zoom);
@@ -259,7 +271,7 @@ final class MapView extends View {
         }
         c.restore();
 
-        String a = "© OpenStreetMap © CARTO";
+        String a = source == SRC_SWISS ? "© swisstopo  © OpenStreetMap" : "© OpenStreetMap";
         c.drawText(a, w - attrib.measureText(a) - Ui.dp(10), h - Ui.dp(8), attrib);
     }
 
@@ -299,7 +311,7 @@ final class MapView extends View {
     // ------------------------------------------------------------ Kacheln
 
     private String key(int z, int x, int y) {
-        return (night ? "d" : "l") + "/" + z + "/" + x + "/" + y;
+        return srcFor(z, x, y) + "/" + z + "/" + x + "/" + y;
     }
 
     private Bitmap tile(final int z, final int x, final int y) {
@@ -307,11 +319,10 @@ final class MapView extends View {
         Bitmap b = mem.get(k);
         if (b != null || loading.contains(k) || failed.contains(k)) return b;
         loading.add(k);
-        final boolean dark = night;
         pool.execute(new Runnable() {
             @Override
             public void run() {
-                final Bitmap bm = load(dark, z, x, y);
+                final Bitmap bm = load(z, x, y);
                 main.post(new Runnable() {
                     @Override
                     public void run() {
@@ -336,31 +347,46 @@ final class MapView extends View {
         return null;
     }
 
-    private Bitmap load(boolean dark, int z, int x, int y) {
-        File f = new File(cacheDir, (dark ? "d" : "l") + "/" + z + "/" + x + "/" + y + ".png");
+    /** "s" = swisstopo, "o" = OpenStreetMap. Landeskarte nur, wo die Kachel in der Schweiz liegt. */
+    private String srcFor(int z, int x, int y) {
+        if (source != SRC_SWISS || z < 7) return "o";
+        double n = 1 << z;
+        double lonW = x / n * 360.0 - 180.0, lonE = (x + 1) / n * 360.0 - 180.0;
+        double latN = yToLat(y / n), latS = yToLat((y + 1) / n);
+        boolean inside = lonE > 5.85 && lonW < 10.55 && latN > 45.8 && latS < 47.83;
+        return inside ? "s" : "o";
+    }
+
+    private File file(int z, int x, int y) {
+        String src = srcFor(z, x, y);
+        return new File(cacheDir, src + "/" + z + "/" + x + "/" + y + (src.equals("s") ? ".jpg" : ".png"));
+    }
+
+    /** Kachel vom Gerät, sonst aus dem Netz. Gespeicherte Kacheln laufen offline nie ab. */
+    private Bitmap load(int z, int x, int y) {
+        File f = file(z, x, y);
         if (f.isFile()) {
             Bitmap b = BitmapFactory.decodeFile(f.getPath());
             if (b != null) {
-                // alte Kacheln (> 30 Tage) im Hintergrund erneuern, aber sofort anzeigen
-                if (System.currentTimeMillis() - f.lastModified() < 30L * 86400000L) return b;
-                Bitmap fresh = download(dark, z, x, y, f);
+                long maxAge = (f.getName().endsWith(".jpg") ? 180L : 30L) * 86400000L;
+                if (System.currentTimeMillis() - f.lastModified() < maxAge || prefetching) return b;
+                Bitmap fresh = download(z, x, y, f, true);
                 return fresh != null ? fresh : b;
             }
         }
-        return download(dark, z, x, y, f);
+        return download(z, x, y, f, true);
     }
 
-    private Bitmap download(boolean dark, int z, int x, int y, File target) {
+    private Bitmap download(int z, int x, int y, File target, boolean decode) {
         HttpURLConnection con = null;
         try {
-            String sub = "abcd".substring((x + y) % 4, (x + y) % 4 + 1);
-            String style = dark ? "dark_all" : "rastertiles/voyager";
-            URL u = new URL(String.format(Locale.US, "https://%s.basemaps.cartocdn.com/%s/%d/%d/%d@2x.png",
-                    sub, style, z, x, y));
-            con = (HttpURLConnection) u.openConnection();
+            String url = srcFor(z, x, y).equals("s")
+                    ? String.format(Locale.US, "https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.pixelkarte-farbe/default/current/3857/%d/%d/%d.jpeg", z, x, y)
+                    : String.format(Locale.US, "https://tile.openstreetmap.org/%d/%d/%d.png", z, x, y);
+            con = (HttpURLConnection) new URL(url).openConnection();
             con.setConnectTimeout(5000);
             con.setReadTimeout(8000);
-            con.setRequestProperty("User-Agent", "LumenDrive/1.0 (Android head unit launcher)");
+            con.setRequestProperty("User-Agent", "LumenDrive/1.1 (private Android head unit launcher; github.com/Brgic/Drive_launcher)");
             if (con.getResponseCode() != 200) return null;
             File parent = target.getParentFile();
             if (parent != null) parent.mkdirs();
@@ -370,8 +396,10 @@ final class MapView extends View {
                 int r;
                 while ((r = in.read(buf)) > 0) out.write(buf, 0, r);
             }
-            Bitmap b = BitmapFactory.decodeFile(part.getPath());
-            if (b == null) {
+            BitmapFactory.Options o = new BitmapFactory.Options();
+            if (!decode) o.inJustDecodeBounds = true;
+            Bitmap b = BitmapFactory.decodeFile(part.getPath(), o);
+            if (decode ? b == null : o.outWidth <= 0) {
                 part.delete();
                 return null;
             }
@@ -382,6 +410,88 @@ final class MapView extends View {
         } finally {
             if (con != null) con.disconnect();
         }
+    }
+
+    boolean isPrefetching() {
+        return prefetching;
+    }
+
+    void cancelPrefetch() {
+        prefetching = false;
+    }
+
+    /**
+     * Landeskarte für ein Gebiet auf dem Gerät speichern (nur swisstopo-Kacheln; OpenStreetMap
+     * erlaubt kein Massenherunterladen). Bereits vorhandene Kacheln werden übersprungen.
+     */
+    void prefetch(final double latS, final double lonW, final double latN, final double lonE,
+                  final int zMin, final int zMax, final Progress p) {
+        if (prefetching) return;
+        prefetching = true;
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                java.util.ArrayList<int[]> todo = new java.util.ArrayList<>();
+                for (int z = zMin; z <= zMax; z++) {
+                    double n = 1 << z;
+                    int x0 = (int) Math.floor(lonToX(lonW) * n), x1 = (int) Math.floor(lonToX(lonE) * n);
+                    int y0 = (int) Math.floor(latToY(latN) * n), y1 = (int) Math.floor(latToY(latS) * n);
+                    for (int x = x0; x <= x1; x++)
+                        for (int y = y0; y <= y1; y++)
+                            if (srcFor(z, x, y).equals("s") && !file(z, x, y).isFile()) todo.add(new int[]{z, x, y});
+                }
+                final int total = todo.size();
+                int done = 0;
+                for (int[] t : todo) {
+                    if (!prefetching) break;
+                    download(t[0], t[1], t[2], file(t[0], t[1], t[2]), false);
+                    done++;
+                    if (done % 25 == 0) post(p, done, total, false);
+                    try {
+                        Thread.sleep(60); // schonend für den Server
+                    } catch (InterruptedException e) {
+                        break;
+                    }
+                }
+                prefetching = false;
+                post(p, done, total, true);
+            }
+        }, "tile-prefetch").start();
+    }
+
+    private void post(final Progress p, final int done, final int total, final boolean fin) {
+        main.post(new Runnable() {
+            @Override
+            public void run() {
+                p.onProgress(done, total, fin);
+                if (fin) {
+                    failed.clear();
+                    invalidate();
+                }
+            }
+        });
+    }
+
+    /** Dunkle Kartendarstellung: Helligkeit umkehren, Farbton beibehalten, leicht abdunkeln. */
+    private static android.graphics.ColorMatrixColorFilter nightFilter() {
+        float[] inv = {
+                -1, 0, 0, 0, 255,
+                0, -1, 0, 0, 255,
+                0, 0, -1, 0, 255,
+                0, 0, 0, 1, 0};
+        // Farbton um 180° drehen (wie CSS hue-rotate), damit Wald grün und Wasser blau bleibt
+        float c = -1f, s = 0f;
+        float[] hue = {
+                0.213f + c * 0.787f - s * 0.213f, 0.715f - c * 0.715f - s * 0.715f, 0.072f - c * 0.072f + s * 0.928f, 0, 0,
+                0.213f - c * 0.213f + s * 0.143f, 0.715f + c * 0.285f + s * 0.140f, 0.072f - c * 0.072f - s * 0.283f, 0, 0,
+                0.213f - c * 0.213f - s * 0.787f, 0.715f - c * 0.715f + s * 0.715f, 0.072f + c * 0.928f + s * 0.072f, 0, 0,
+                0, 0, 0, 1, 0};
+        android.graphics.ColorMatrix m = new android.graphics.ColorMatrix(hue);
+        m.preConcat(new android.graphics.ColorMatrix(inv));
+        android.graphics.ColorMatrix dim = new android.graphics.ColorMatrix();
+        dim.setScale(0.82f, 0.82f, 0.85f, 1f);
+        m.postConcat(dim);
+        return new android.graphics.ColorMatrixColorFilter(m);
     }
 
     /** Kachel-Cache auf etwa 150 MB begrenzen (älteste zuerst löschen). */

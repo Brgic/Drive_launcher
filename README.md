@@ -6,15 +6,15 @@ zwischen Werks-Cockpit und Lumen TV: feste Kacheln auf dunklem Grund, eine Akzen
 
 ## Funktionen
 
-- **Live-Karte**: OpenStreetMap-Kacheln, folgt der Position, dreht sich in Fahrtrichtung und zoomt je nach
-  Tempo. Geladene Kacheln bleiben auf dem Gerät (bis ca. 150 MB) und funktionieren offline. Ein Tipp öffnet
+- **Live-Karte**: Landeskarte von swisstopo (ausserhalb der Schweiz OpenStreetMap), folgt der Position, dreht sich in Fahrtrichtung und zoomt je nach
+  Tempo. Gebiete oder die ganze Schweiz lassen sich in den Einstellungen offline speichern. Ein Tipp öffnet
   CoMaps (oder eine andere gewählte Navi-App).
 - **Musik**: Titel, Interpret, Cover, Fortschritt und Steuerung der gerade laufenden App (auch Bluetooth
   und die Radio-App des Herstellers). Dazu Knöpfe für Radio und CarPlay/Android Auto.
 - **Tempo**: GPS-Tacho mit Korrektur in Prozent, Kompass (Fahrtrichtung) und Höhe ü. M.
 - **Trip**: Strecke, Fahrzeit und ein 0–100-Timer, der ab Stillstand automatisch misst (mit Bestzeit).
   Lange drücken setzt alles zurück.
-- **Wetter** (Open-Meteo, ohne Konto), wird ohne Internet ausgeblendet, mit Glätte-Hinweis ab 3 °C.
+- **Wetter** (Open-Meteo, ohne Konto). Die 7-Tage-Vorhersage wird gespeichert und ohne Internet weiter angezeigt, mit Glätte-Hinweis ab 3 °C.
 - **Systemwerte**: CPU, RAM und Temperatur der Head Unit.
 - **Seitenleiste** mit bis zu 7 Favoriten (links, rechts oder unten). Lange drücken zum Ändern oder Verschieben.
 - **App-Liste** mit allen Apps, auf Wunsch auch versteckte Systemapps (z. B. CarPlay-Empfänger).
@@ -39,4 +39,4 @@ Als Startbildschirm festlegen: Einstellungen (Zahnrad) → „Als Startbildschir
 Jeder Push auf `main` baut die APK per GitHub Actions und veröffentlicht sie als Release.
 Reines Android-Framework, keine Abhängigkeiten.
 
-Kartendaten © OpenStreetMap-Mitwirkende, Kacheln © CARTO.
+Karten © swisstopo (Landeskarte, frei nutzbar mit Quellenangabe) und © OpenStreetMap-Mitwirkende.

@@ -71,6 +71,8 @@ public final class MainActivity extends Activity implements Gps.Listener, Music.
     private ImageView musicArt, playBtn;
     private ProgressLine musicProgress;
     private ImageView followBtn;
+    private TextView prefetchChip;
+    private String prefetchText;
     private FrameLayout appsOverlay;
     private GridView appsGrid;
     private TextView appsSysChip;
@@ -248,7 +250,7 @@ public final class MainActivity extends Activity implements Gps.Listener, Music.
 
     private void rebuild() {
         Ui.setup(this, nightNow, prefs.accent(), prefs.scale());
-        map.configure(nightNow, prefs.accent(), prefs.headingUp(), prefs.autoZoom(), map.zoom());
+        map.configure(nightNow, prefs.accent(), prefs.headingUp(), prefs.autoZoom(), map.zoom(), prefs.mapSource());
         if (map.getParent() != null) ((ViewGroup) map.getParent()).removeView(map);
 
         root = new FrameLayout(this);
@@ -575,6 +577,16 @@ public final class MainActivity extends Activity implements Gps.Listener, Music.
         FrameLayout.LayoutParams clp = new FrameLayout.LayoutParams(-2, -2, Gravity.END | Gravity.CENTER_VERTICAL);
         clp.rightMargin = Ui.dp(12);
         card.addView(ctl, clp);
+
+        // unten links: Fortschritt beim Speichern der Offline-Karte
+        prefetchChip = Ui.text(this, 13, Ui.text, Ui.MEDIUM);
+        prefetchChip.setPadding(Ui.dp(14), Ui.dp(8), Ui.dp(14), Ui.dp(8));
+        prefetchChip.setBackground(Ui.round(Ui.withAlpha(Ui.card, 0xE6), 16));
+        prefetchChip.setText(prefetchText);
+        prefetchChip.setVisibility(prefetchText != null ? View.VISIBLE : View.GONE);
+        FrameLayout.LayoutParams plp = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.START);
+        plp.setMargins(Ui.dp(12), 0, 0, Ui.dp(12));
+        card.addView(prefetchChip, plp);
         onFollowChanged(map.following());
         return card;
     }
@@ -1153,13 +1165,13 @@ public final class MainActivity extends Activity implements Gps.Listener, Music.
         new Thread(new Runnable() {
             @Override
             public void run() {
-                final Weather w = Weather.fetch(lat, lon);
+                final Weather w = Weather.get(getApplicationContext(), lat, lon);
                 main.post(new Runnable() {
                     @Override
                     public void run() {
                         weather = w;
                         // ohne Netz in 2 Minuten nochmals versuchen
-                        if (w == null) weatherAt = System.currentTimeMillis() - WEATHER_EVERY + 120_000;
+                        if (w == null || w.offline) weatherAt = System.currentTimeMillis() - WEATHER_EVERY + 120_000;
                         showWeather();
                     }
                 });
@@ -1175,7 +1187,9 @@ public final class MainActivity extends Activity implements Gps.Listener, Music.
         }
         weatherBox.setVisibility(View.VISIBLE);
         weatherTemp.setText(weather.tempC + "°");
-        weatherText.setText(weather.text() + (weather.frost() ? "  ·  Glättegefahr" : ""));
+        String t = weather.text() + (weather.frost() ? "  ·  Glättegefahr" : "");
+        if (weather.offline) t += "  ·  Vorhersage";
+        weatherText.setText(t);
         weatherText.setTextColor(weather.frost() ? 0xFF64D2FF : Ui.textDim);
     }
 
@@ -1209,6 +1223,8 @@ public final class MainActivity extends Activity implements Gps.Listener, Music.
                 "Grösse: " + prefs.scale() + " %",
                 "Karte in Fahrtrichtung: " + (prefs.headingUp() ? "an" : "aus (Norden oben)"),
                 "Karte zoomt mit Tempo: " + (prefs.autoZoom() ? "an" : "aus"),
+                "Kartenquelle: " + MapView.SRC_NAMES[prefs.mapSource()],
+                map.isPrefetching() ? "Offline-Karte: Download abbrechen" : "Karte offline speichern …",
                 "Navigations-App: " + roleName(Apps.ROLE_MAP),
                 "Musik-App: " + roleName(Apps.ROLE_MUSIC),
                 "Radio-App: " + roleName(Apps.ROLE_RADIO),
@@ -1248,39 +1264,46 @@ public final class MainActivity extends Activity implements Gps.Listener, Music.
                         prefs.autoZoom(!prefs.autoZoom());
                         break;
                     case 6:
-                        pickRole(Apps.ROLE_MAP);
-                        return;
+                        prefs.mapSource((prefs.mapSource() + 1) % MapView.SRC_NAMES.length);
+                        break;
                     case 7:
-                        pickRole(Apps.ROLE_MUSIC);
+                        if (map.isPrefetching()) map.cancelPrefetch();
+                        else offlineMapDialog();
                         return;
                     case 8:
-                        pickRole(Apps.ROLE_RADIO);
+                        pickRole(Apps.ROLE_MAP);
                         return;
                     case 9:
+                        pickRole(Apps.ROLE_MUSIC);
+                        return;
+                    case 10:
+                        pickRole(Apps.ROLE_RADIO);
+                        return;
+                    case 11:
                         pickRole(Apps.ROLE_CAR);
                         return;
-                    case 10: {
+                    case 12: {
                         int v = prefs.speedOffset() + 1;
                         if (v > 10) v = -10;
                         prefs.speedOffset(v);
                         break;
                     }
-                    case 11:
+                    case 13:
                         prefs.weather(!prefs.weather());
                         if (prefs.weather()) weatherAt = 0;
                         break;
-                    case 12:
+                    case 14:
                         prefs.vitals(!prefs.vitals());
                         break;
-                    case 13:
+                    case 15:
                         reopen = false;
                         onboarding();
                         break;
-                    case 14:
+                    case 16:
                         reopen = false;
                         openHomeSettings();
                         break;
-                    case 15:
+                    case 17:
                         reopen = false;
                         try {
                             startActivity(new Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
@@ -1294,6 +1317,49 @@ public final class MainActivity extends Activity implements Gps.Listener, Music.
             }
         }).setNegativeButton("Fertig", null).show();
     }
+
+    private void offlineMapDialog() {
+        final double lat = gps.last != null ? gps.last.getLatitude() : prefs.lastLat();
+        final double lon = gps.last != null ? gps.last.getLongitude() : prefs.lastLon();
+        String[] items = {
+                "Umgebung 25 km, detailliert (ca. 120 MB)",
+                "Ganze Schweiz, Übersicht (ca. 60 MB)",
+                "Ganze Schweiz, mit Strassen (ca. 250 MB)"};
+        dialog().setTitle("Landeskarte offline speichern").setItems(items, new DialogInterface.OnClickListener() {
+            @Override
+            public void onClick(DialogInterface d, int which) {
+                if (prefs.mapSource() != MapView.SRC_SWISS) {
+                    prefs.mapSource(MapView.SRC_SWISS);
+                    rebuild();
+                }
+                if (which == 0) {
+                    double dLat = 25 / 111.0, dLon = 25 / (111.0 * Math.cos(Math.toRadians(lat)));
+                    map.prefetch(lat - dLat, lon - dLon, lat + dLat, lon + dLon, 8, 15, progress);
+                } else if (which == 1) {
+                    map.prefetch(45.8, 5.9, 47.85, 10.55, 7, 12, progress);
+                } else {
+                    map.prefetch(45.8, 5.9, 47.85, 10.55, 7, 13, progress);
+                }
+                toast("Download läuft im Hintergrund – WLAN empfohlen");
+            }
+        }).setNegativeButton("Abbrechen", null).show();
+    }
+
+    private final MapView.Progress progress = new MapView.Progress() {
+        @Override
+        public void onProgress(int done, int total, boolean finished) {
+            if (finished) {
+                prefetchText = null;
+                toast(total == 0 ? "Gebiet ist schon offline gespeichert" : "Offline-Karte gespeichert (" + done + " Kacheln)");
+            } else {
+                prefetchText = "Offline-Karte  " + (total > 0 ? done * 100 / total : 0) + " %";
+            }
+            if (prefetchChip != null) {
+                prefetchChip.setText(prefetchText);
+                prefetchChip.setVisibility(prefetchText != null ? View.VISIBLE : View.GONE);
+            }
+        }
+    };
 
     private String roleName(String role) {
         String chosen = prefs.app(role);

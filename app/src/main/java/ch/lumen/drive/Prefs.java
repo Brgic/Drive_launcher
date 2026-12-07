@@ -50,6 +50,9 @@ final class Prefs {
     int mapZoom() { return sp.getInt("map_zoom", 16); }
     void mapZoom(int v) { sp.edit().putInt("map_zoom", v).apply(); }
 
+    int mapSource() { return sp.getInt("map_source", MapView.SRC_SWISS); }
+    void mapSource(int v) { sp.edit().putInt("map_source", v).apply(); }
+
     boolean weather() { return sp.getBoolean("weather", true); }
     void weather(boolean v) { sp.edit().putBoolean("weather", v).apply(); }
 
