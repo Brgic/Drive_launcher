@@ -1,0 +1,48 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'ch.lumen.drive'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'ch.lumen.drive'
+        minSdk 24
+        targetSdk 30          // Head Unit läuft mit Android 11
+        versionCode 1
+        versionName '1.0'
+    }
+
+    // Fester Schlüssel: Updates lassen sich über die alte Version installieren.
+    // Bewusst im Repo, nur für den Eigengebrauch.
+    signingConfigs {
+        drive {
+            storeFile file('drive-release.jks')
+            storePassword 'lumendrive'
+            keyAlias 'drive'
+            keyPassword 'lumendrive'
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            signingConfig signingConfigs.drive
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+
+    lint {
+        abortOnError false
+        checkReleaseBuilds false
+    }
+}
+
+// Bewusst keine Abhängigkeiten: reines Android-Framework -> kleine APK, schneller Start.
