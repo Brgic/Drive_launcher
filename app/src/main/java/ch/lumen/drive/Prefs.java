@@ -38,6 +38,15 @@ final class Prefs {
     void accentIndex(int v) { sp.edit().putInt("accent", v).apply(); }
     int accent() { return ACCENTS[accentIndex()]; }
 
+    static final int ICON_MONO = 0, ICON_ACCENT = 1, ICON_COLOR = 2;
+    static final String[] ICON_NAMES = {"Einfarbig", "Akzentfarbe", "Original"};
+
+    int iconStyle() {
+        int v = sp.getInt("icon_style", ICON_MONO);
+        return v < 0 || v > 2 ? ICON_MONO : v;
+    }
+    void iconStyle(int v) { sp.edit().putInt("icon_style", v).apply(); }
+
     int scale() { return sp.getInt("scale", 100); }
     void scale(int v) { sp.edit().putInt("scale", v).apply(); }
 

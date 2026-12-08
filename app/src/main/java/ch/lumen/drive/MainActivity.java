@@ -311,7 +311,12 @@ public final class MainActivity extends Activity implements Gps.Listener, Music.
             iv.setPadding(ip, ip, ip, ip);
             iv.setBackground(Ui.pressable(Ui.card, 18));
             Drawable ic = apps.icon(pkg);
+            if (ic != null) {
+                ic = ic.mutate();
+                ic.setColorFilter(iconFilter());
+            }
             iv.setImageDrawable(ic);
+            if (prefs.iconStyle() != Prefs.ICON_COLOR) iv.setImageAlpha(Ui.night ? 225 : 235);
             iv.setContentDescription(apps.label(pkg));
             iv.setOnClickListener(new View.OnClickListener() {
                 @Override
@@ -367,6 +372,33 @@ public final class MainActivity extends Activity implements Gps.Listener, Music.
         });
         side.addView(set, sideLp(horizontal, size));
         return side;
+    }
+
+    /**
+     * Ruhigere Leiste: App-Symbole in Graustufen (bzw. in der Akzentfarbe) mit etwas weniger Kontrast,
+     * damit sie zum dunklen Armaturenbrett passen.
+     */
+    private android.graphics.ColorFilter iconFilter() {
+        int style = prefs.iconStyle();
+        if (style == Prefs.ICON_COLOR) return null;
+        android.graphics.ColorMatrix m = new android.graphics.ColorMatrix();
+        m.setSaturation(0f);
+        // Kontrast etwas zurücknehmen und an Tag/Nacht anpassen
+        float k = 0.72f, off = Ui.night ? 70f : 20f;
+        android.graphics.ColorMatrix contrast = new android.graphics.ColorMatrix(new float[]{
+                k, 0, 0, 0, off,
+                0, k, 0, 0, off,
+                0, 0, k, 0, off,
+                0, 0, 0, 1, 0});
+        m.postConcat(contrast);
+        if (style == Prefs.ICON_ACCENT) {
+            int a = Ui.accent;
+            float r = ((a >> 16) & 0xFF) / 255f, g = ((a >> 8) & 0xFF) / 255f, b = (a & 0xFF) / 255f;
+            android.graphics.ColorMatrix tint = new android.graphics.ColorMatrix();
+            tint.setScale(0.35f + 0.65f * r, 0.35f + 0.65f * g, 0.35f + 0.65f * b, 1f);
+            m.postConcat(tint);
+        }
+        return new android.graphics.ColorMatrixColorFilter(m);
     }
 
     private LinearLayout.LayoutParams sideLp(boolean horizontal, int size) {
@@ -1288,6 +1320,7 @@ public final class MainActivity extends Activity implements Gps.Listener, Music.
                 "Design: " + Prefs.THEME_NAMES[prefs.theme()],
                 "Akzentfarbe: " + Prefs.ACCENT_NAMES[prefs.accentIndex()],
                 "Leiste: " + Prefs.BAR_NAMES[prefs.bar()],
+                "Symbole in der Leiste: " + Prefs.ICON_NAMES[prefs.iconStyle()],
                 "Grösse: " + prefs.scale() + " %",
                 "Karte in Fahrtrichtung: " + (prefs.headingUp() ? "an" : "aus (Norden oben)"),
                 "Karte zoomt mit Tempo: " + (prefs.autoZoom() ? "an" : "aus"),
@@ -1321,65 +1354,68 @@ public final class MainActivity extends Activity implements Gps.Listener, Music.
                     case 2:
                         prefs.bar((prefs.bar() + 1) % Prefs.BAR_NAMES.length);
                         break;
-                    case 3: {
+                    case 3:
+                        prefs.iconStyle((prefs.iconStyle() + 1) % Prefs.ICON_NAMES.length);
+                        break;
+                    case 4: {
                         int i = 0;
                         for (int k = 0; k < Prefs.SCALES.length; k++) if (Prefs.SCALES[k] == prefs.scale()) i = k;
                         prefs.scale(Prefs.SCALES[(i + 1) % Prefs.SCALES.length]);
                         break;
                     }
-                    case 4:
+                    case 5:
                         prefs.headingUp(!prefs.headingUp());
                         break;
-                    case 5:
+                    case 6:
                         prefs.autoZoom(!prefs.autoZoom());
                         break;
-                    case 6:
+                    case 7:
                         prefs.mapSource((prefs.mapSource() + 1) % MapView.SRC_NAMES.length);
                         break;
-                    case 7:
+                    case 8:
                         if (map.isPrefetching()) map.cancelPrefetch();
                         else offlineMapDialog();
                         return;
-                    case 8:
+                    case 9:
                         pickRole(Apps.ROLE_MAP);
                         return;
-                    case 9:
+                    case 10:
                         pickRole(Apps.ROLE_MUSIC);
                         return;
-                    case 10:
+                    case 11:
                         pickRole(Apps.ROLE_RADIO);
                         return;
-                    case 11:
+                    case 12:
                         pickRole(Apps.ROLE_CAR);
                         return;
-                    case 12:
+                    case 13:
                         pickRole(Apps.ROLE_BT);
                         return;
-                    case 13:
+                    case 14:
                         pickRole(Apps.ROLE_PHONE);
                         return;
-                    case 14: {
+                    case 15: {
                         int v = prefs.speedOffset() + 1;
                         if (v > 10) v = -10;
                         prefs.speedOffset(v);
                         break;
                     }
-                    case 15:
+                    case 16:
                         prefs.weather(!prefs.weather());
                         if (prefs.weather()) weatherAt = 0;
                         break;
-                    case 16:
-                        prefs.vitals(!prefs.vitals());
-                        break;
                     case 17:
-                        reopen = false;
-                        onboarding();
+                        prefs.vitals(!prefs.vitals());
                         break;
                     case 18:
                         reopen = false;
-                        openHomeSettings();
+                        onboarding();
                         break;
                     case 19:
+                        reopen = false;
+                        openHomeSettings();
+                        break;
+                    case 20:
                         reopen = false;
                         try {
                             startActivity(new Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
