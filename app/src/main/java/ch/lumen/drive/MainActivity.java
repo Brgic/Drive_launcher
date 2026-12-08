@@ -745,7 +745,10 @@ public final class MainActivity extends Activity implements Gps.Listener, Music.
             chip.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
-                    if (!Places.navigate(MainActivity.this, apps.forRole(prefs, Apps.ROLE_MAP), pl)) {
+                    boolean has = gps.last != null || prefs.hasLastPos();
+                    double fLat = gps.last != null ? gps.last.getLatitude() : prefs.lastLat();
+                    double fLon = gps.last != null ? gps.last.getLongitude() : prefs.lastLon();
+                    if (!Places.navigate(MainActivity.this, apps.forRole(prefs, Apps.ROLE_MAP), pl, fLat, fLon, has)) {
                         toast("Keine Navi-App gefunden");
                     }
                 }

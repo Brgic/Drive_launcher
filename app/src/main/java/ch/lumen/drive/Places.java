@@ -62,16 +62,24 @@ final class Places {
     }
 
     /**
-     * Route starten. CoMaps (wie Organic Maps) nimmt "NAVIGATE" mit einer geo:-Adresse an und plant
-     * die Route sofort. Andere Apps bekommen den Ort angezeigt.
+     * Route starten. CoMaps (Fork von Organic Maps) versteht die Routen-Adresse
+     * "om://route?sll=…&saddr=…&dll=…&daddr=…&type=vehicle" (Reihenfolge fest) und öffnet
+     * direkt die Routenplanung vom aktuellen Standort zum Ziel. Ohne Standort oder bei anderen
+     * Navi-Apps: geo:-Adresse (Ort anzeigen bzw. Navigation).
      */
-    static boolean navigate(Context c, String pkg, Place p) {
+    static boolean navigate(Context c, String pkg, Place p, double fromLat, double fromLon, boolean hasFrom) {
+        java.util.List<Intent> tries = new java.util.ArrayList<>();
+        if (hasFrom) {
+            String q = String.format(Locale.US, "route?sll=%.6f,%.6f&saddr=%s&dll=%.6f,%.6f&daddr=%s&type=vehicle",
+                    fromLat, fromLon, Uri.encode("Mein Standort"), p.lat, p.lon, Uri.encode(p.name));
+            for (String scheme : new String[]{"om://", "cm://", "mapsme://"}) {
+                tries.add(new Intent(Intent.ACTION_VIEW, Uri.parse(scheme + q)));
+            }
+        }
         String coords = String.format(Locale.US, "%.6f,%.6f", p.lat, p.lon);
         Uri geo = Uri.parse("geo:" + coords + "?q=" + coords + "(" + Uri.encode(p.name) + ")");
-        Intent[] tries = {
-                new Intent("android.intent.action.NAVIGATE", Uri.parse("geo:" + coords)),
-                new Intent(Intent.ACTION_VIEW, geo),
-        };
+        tries.add(new Intent("android.intent.action.NAVIGATE", Uri.parse("geo:" + coords)));
+        tries.add(new Intent(Intent.ACTION_VIEW, geo));
         for (Intent i : tries) {
             i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             if (pkg != null) i.setPackage(pkg);
