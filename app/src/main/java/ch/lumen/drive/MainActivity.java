@@ -72,6 +72,7 @@ public final class MainActivity extends Activity implements Gps.Listener, Music.
     private ProgressLine musicProgress;
     private ImageView followBtn;
     private TextView prefetchChip;
+    private ImageView btBtn;
     private String prefetchText;
     private FrameLayout appsOverlay;
     private GridView appsGrid;
@@ -222,6 +223,7 @@ public final class MainActivity extends Activity implements Gps.Listener, Music.
                 nightNow = n;
                 rebuild();
             }
+            updateBluetooth();
             if (prefs.vitals()) sampleVitals();
             if (prefs.weather() && System.currentTimeMillis() - weatherAt > WEATHER_EVERY) fetchWeather();
             main.postDelayed(this, 3000);
@@ -478,6 +480,12 @@ public final class MainActivity extends Activity implements Gps.Listener, Music.
 
         row.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
 
+        // Bluetooth und Telefon (App in den Einstellungen wählbar, lange drücken = ändern)
+        btBtn = statusButton(Icon.BLUETOOTH, Apps.ROLE_BT);
+        row.addView(btBtn, statusLp());
+        row.addView(statusButton(Icon.CALL, Apps.ROLE_PHONE), statusLp());
+        updateBluetooth();
+
         // Systemwerte
         LinearLayout vb = chip();
         vitalsText = Ui.text(this, 14, Ui.textDim, Ui.MEDIUM);
@@ -495,6 +503,60 @@ public final class MainActivity extends Activity implements Gps.Listener, Music.
         weatherBox = wb;
         row.addView(wb, chipLp());
         return row;
+    }
+
+    private ImageView statusButton(int icon, final String role) {
+        ImageView b = glyph(icon, Ui.dp(48), Ui.card, Ui.text, icon == Icon.BLUETOOTH ? 0.5f : 0.46f);
+        b.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                openRole(role);
+            }
+        });
+        b.setOnLongClickListener(new View.OnLongClickListener() {
+            @Override
+            public boolean onLongClick(View v) {
+                pickRole(role);
+                return true;
+            }
+        });
+        return b;
+    }
+
+    private LinearLayout.LayoutParams statusLp() {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(Ui.dp(48), Ui.dp(48));
+        lp.leftMargin = Ui.dp(10);
+        return lp;
+    }
+
+    /** Gewählte App öffnen; ohne App: Bluetooth-Einstellungen bzw. Wähltastatur. */
+    private void openRole(String role) {
+        String pkg = apps.forRole(prefs, role);
+        if (apps.launch(pkg)) return;
+        try {
+            if (Apps.ROLE_BT.equals(role)) {
+                startActivity(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                return;
+            }
+            if (Apps.ROLE_PHONE.equals(role)) {
+                startActivity(new Intent(Intent.ACTION_DIAL).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                return;
+            }
+        } catch (Throwable ignored) {
+        }
+        pickRole(role);
+    }
+
+    /** Bluetooth-Symbol in Akzentfarbe, wenn Bluetooth eingeschaltet ist. */
+    private void updateBluetooth() {
+        if (btBtn == null) return;
+        boolean on = false;
+        try {
+            android.bluetooth.BluetoothAdapter a = android.bluetooth.BluetoothAdapter.getDefaultAdapter();
+            on = a != null && a.isEnabled();
+        } catch (Throwable ignored) {
+        }
+        btBtn.setImageDrawable(new Icon(Icon.BLUETOOTH, on ? Ui.accent : Ui.textFaint));
     }
 
     private LinearLayout chip() {
@@ -895,7 +957,7 @@ public final class MainActivity extends Activity implements Gps.Listener, Music.
 
     private void appMenu(final Apps.App a) {
         final String[] items = {"Zur Leiste hinzufügen", "Als Navigations-App", "Als Musik-App", "Als Radio-App",
-                "Als CarPlay-/Android-Auto-App", "App-Info"};
+                "Als CarPlay-/Android-Auto-App", "Als Bluetooth-App", "Als Telefon-App", "App-Info"};
         dialog().setTitle(a.label).setItems(items, new DialogInterface.OnClickListener() {
             @Override
             public void onClick(DialogInterface d, int which) {
@@ -929,6 +991,12 @@ public final class MainActivity extends Activity implements Gps.Listener, Music.
                         prefs.app(Apps.ROLE_CAR, a.pkg);
                         break;
                     case 5:
+                        prefs.app(Apps.ROLE_BT, a.pkg);
+                        break;
+                    case 6:
+                        prefs.app(Apps.ROLE_PHONE, a.pkg);
+                        break;
+                    case 7:
                         try {
                             startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
                                     Uri.parse("package:" + a.pkg)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
@@ -1229,6 +1297,8 @@ public final class MainActivity extends Activity implements Gps.Listener, Music.
                 "Musik-App: " + roleName(Apps.ROLE_MUSIC),
                 "Radio-App: " + roleName(Apps.ROLE_RADIO),
                 "CarPlay-/Android-Auto-App: " + roleName(Apps.ROLE_CAR),
+                "Bluetooth-App: " + roleName(Apps.ROLE_BT, "Android-Einstellungen"),
+                "Telefon-App: " + roleName(Apps.ROLE_PHONE, "Wähltastatur"),
                 "Tacho-Korrektur: " + (prefs.speedOffset() > 0 ? "+" : "") + prefs.speedOffset() + " %",
                 "Wetter: " + (prefs.weather() ? "an" : "aus"),
                 "Systemwerte: " + (prefs.vitals() ? "an" : "aus"),
@@ -1282,28 +1352,34 @@ public final class MainActivity extends Activity implements Gps.Listener, Music.
                     case 11:
                         pickRole(Apps.ROLE_CAR);
                         return;
-                    case 12: {
+                    case 12:
+                        pickRole(Apps.ROLE_BT);
+                        return;
+                    case 13:
+                        pickRole(Apps.ROLE_PHONE);
+                        return;
+                    case 14: {
                         int v = prefs.speedOffset() + 1;
                         if (v > 10) v = -10;
                         prefs.speedOffset(v);
                         break;
                     }
-                    case 13:
+                    case 15:
                         prefs.weather(!prefs.weather());
                         if (prefs.weather()) weatherAt = 0;
                         break;
-                    case 14:
+                    case 16:
                         prefs.vitals(!prefs.vitals());
                         break;
-                    case 15:
+                    case 17:
                         reopen = false;
                         onboarding();
                         break;
-                    case 16:
+                    case 18:
                         reopen = false;
                         openHomeSettings();
                         break;
-                    case 17:
+                    case 19:
                         reopen = false;
                         try {
                             startActivity(new Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
@@ -1362,9 +1438,13 @@ public final class MainActivity extends Activity implements Gps.Listener, Music.
     };
 
     private String roleName(String role) {
+        return roleName(role, "keine gefunden");
+    }
+
+    private String roleName(String role, String fallback) {
         String chosen = prefs.app(role);
         String pkg = apps.forRole(prefs, role);
-        if (pkg == null) return "keine gefunden";
+        if (pkg == null) return fallback;
         return apps.label(pkg) + (chosen == null ? " (auto)" : "");
     }
 
@@ -1373,6 +1453,8 @@ public final class MainActivity extends Activity implements Gps.Listener, Music.
         if (Apps.ROLE_MAP.equals(role)) title = "Navigations-App";
         else if (Apps.ROLE_MUSIC.equals(role)) title = "Musik-App";
         else if (Apps.ROLE_RADIO.equals(role)) title = "Radio-App";
+        else if (Apps.ROLE_BT.equals(role)) title = "Bluetooth-App";
+        else if (Apps.ROLE_PHONE.equals(role)) title = "Telefon-App";
         else title = "CarPlay-/Android-Auto-App";
         pickApp(title, true, new AppPicked() {
             @Override

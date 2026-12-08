@@ -33,7 +33,8 @@ final class Apps {
         }
     }
 
-    static final String ROLE_MAP = "map", ROLE_MUSIC = "music", ROLE_RADIO = "radio", ROLE_CAR = "car";
+    static final String ROLE_MAP = "map", ROLE_MUSIC = "music", ROLE_RADIO = "radio", ROLE_CAR = "car",
+            ROLE_BT = "bluetooth", ROLE_PHONE = "phone";
 
     // CoMaps zuerst, danach weitere Navi-Apps
     private static final String[] MAP_PKGS = {"app.comaps.fdroid", "app.comaps.google", "app.comaps",
@@ -195,6 +196,15 @@ final class Apps {
         }
         if (ROLE_RADIO.equals(role)) {
             return findByWords(new String[]{"radio", "tuner", ".fm", "fmradio"}, new String[]{"dab"});
+        }
+        if (ROLE_BT.equals(role)) {
+            // Head Units haben meist eine eigene BT-App (Musik + Telefon); sonst Android-Einstellungen
+            return findByWords(new String[]{"btphone", "bt phone", "bluetooth", "com.syu.bt", ".bt."}, null);
+        }
+        if (ROLE_PHONE.equals(role)) {
+            String bt = findByWords(new String[]{"btphone", "bt phone", "com.syu.bt"}, null);
+            if (bt != null) return bt;
+            return findByWords(new String[]{"dialer", "telefon", "phone"}, new String[]{"phonelink", "carplay"});
         }
         if (ROLE_CAR.equals(role)) {
             for (String h : CAR_HINTS) {

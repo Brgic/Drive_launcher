@@ -12,7 +12,7 @@ import android.graphics.drawable.Drawable;
 /** Schlichte, selbst gezeichnete Symbole (keine Emoji-Abhängigkeit vom Head-Unit-Font). */
 final class Icon extends Drawable {
     static final int PLAY = 0, PAUSE = 1, PREV = 2, NEXT = 3, APPS = 4, SETTINGS = 5, RADIO = 6,
-            LOCATE = 7, PLUS = 8, MINUS = 9, NAV = 10, MUSIC = 11, PHONE = 12, CAR = 13;
+            LOCATE = 7, PLUS = 8, MINUS = 9, NAV = 10, MUSIC = 11, PHONE = 12, CAR = 13, BLUETOOTH = 14, CALL = 15;
 
     private final int type;
     private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -125,6 +125,31 @@ final class Icon extends Drawable {
                 r.set(x0 + s * 0.3f, y0 + s * 0.12f, x0 + s * 0.7f, y0 + s * 0.88f);
                 c.drawRoundRect(r, s * 0.08f, s * 0.08f, stroke);
                 c.drawLine(x0 + s * 0.45f, y0 + s * 0.76f, x0 + s * 0.55f, y0 + s * 0.76f, stroke);
+                break;
+            case BLUETOOTH:
+                p.moveTo(x0 + s * 0.3f, y0 + s * 0.32f);
+                p.lineTo(x0 + s * 0.7f, y0 + s * 0.68f);
+                p.lineTo(x0 + s * 0.5f, y0 + s * 0.86f);
+                p.lineTo(x0 + s * 0.5f, y0 + s * 0.14f);
+                p.lineTo(x0 + s * 0.7f, y0 + s * 0.32f);
+                p.lineTo(x0 + s * 0.3f, y0 + s * 0.68f);
+                c.drawPath(p, stroke);
+                break;
+            case CALL:
+                // Telefonhörer
+                p.moveTo(x0 + s * 0.26f, y0 + s * 0.18f);
+                p.lineTo(x0 + s * 0.38f, y0 + s * 0.16f);
+                p.lineTo(x0 + s * 0.46f, y0 + s * 0.34f);
+                p.lineTo(x0 + s * 0.38f, y0 + s * 0.42f);
+                p.quadTo(x0 + s * 0.46f, y0 + s * 0.56f, x0 + s * 0.58f, y0 + s * 0.62f);
+                p.lineTo(x0 + s * 0.66f, y0 + s * 0.54f);
+                p.lineTo(x0 + s * 0.84f, y0 + s * 0.62f);
+                p.lineTo(x0 + s * 0.82f, y0 + s * 0.74f);
+                p.quadTo(x0 + s * 0.78f, y0 + s * 0.84f, x0 + s * 0.66f, y0 + s * 0.84f);
+                p.quadTo(x0 + s * 0.16f, y0 + s * 0.74f, x0 + s * 0.16f, y0 + s * 0.34f);
+                p.quadTo(x0 + s * 0.16f, y0 + s * 0.22f, x0 + s * 0.26f, y0 + s * 0.18f);
+                p.close();
+                c.drawPath(p, fill);
                 break;
             case CAR:
                 r.set(x0 + s * 0.14f, y0 + s * 0.44f, x0 + s * 0.86f, y0 + s * 0.72f);

@@ -16,6 +16,7 @@ zwischen Werks-Cockpit und Lumen TV: feste Kacheln auf dunklem Grund, eine Akzen
   Lange drücken setzt alles zurück.
 - **Wetter** (Open-Meteo, ohne Konto). Die 7-Tage-Vorhersage wird gespeichert und ohne Internet weiter angezeigt, mit Glätte-Hinweis ab 3 °C.
 - **Systemwerte**: CPU, RAM und Temperatur der Head Unit.
+- **Bluetooth und Telefon** oben in der Leiste. Die zugehörige App wird in den Einstellungen gewählt (oder lange drücken).
 - **Seitenleiste** mit bis zu 7 Favoriten (links, rechts oder unten). Lange drücken zum Ändern oder Verschieben.
 - **App-Liste** mit allen Apps, auf Wunsch auch versteckte Systemapps (z. B. CarPlay-Empfänger).
 - **Tag/Nacht**: automatisch nach Sonnenuntergang am Standort (offline berechnet), nach System, oder fest.
