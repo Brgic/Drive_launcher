@@ -50,17 +50,12 @@ final class Prefs {
     int scale() { return sp.getInt("scale", 100); }
     void scale(int v) { sp.edit().putInt("scale", v).apply(); }
 
-    boolean headingUp() { return sp.getBoolean("heading_up", true); }
-    void headingUp(boolean v) { sp.edit().putBoolean("heading_up", v).apply(); }
 
-    boolean autoZoom() { return sp.getBoolean("auto_zoom", true); }
-    void autoZoom(boolean v) { sp.edit().putBoolean("auto_zoom", v).apply(); }
 
-    int mapZoom() { return sp.getInt("map_zoom", 16); }
-    void mapZoom(int v) { sp.edit().putInt("map_zoom", v).apply(); }
 
-    int mapSource() { return sp.getInt("map_source", MapView.SRC_SWISS); }
-    void mapSource(int v) { sp.edit().putInt("map_source", v).apply(); }
+
+    int gaugeMax() { return sp.getInt("gauge_max", 200); }
+    void gaugeMax(int v) { sp.edit().putInt("gauge_max", v).apply(); }
 
     boolean weather() { return sp.getBoolean("weather", true); }
     void weather(boolean v) { sp.edit().putBoolean("weather", v).apply(); }

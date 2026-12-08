@@ -42,7 +42,7 @@ import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 
-public final class MainActivity extends Activity implements Gps.Listener, Music.Listener, MapView.Callbacks {
+public final class MainActivity extends Activity implements Gps.Listener, Music.Listener {
     private static final int REQ_LOCATION = 1;
     private static final int MAX_FAVS = 7;
     private static final long WEATHER_EVERY = 20 * 60_000L;
@@ -53,7 +53,8 @@ public final class MainActivity extends Activity implements Gps.Listener, Music.
     private Gps gps;
     private Music music;
     private Vitals vitals;
-    private MapView map;
+    private Places places;
+    private Ha ha;
 
     private List<Apps.App> allApps = new ArrayList<>();
     private Weather weather;
@@ -65,15 +66,16 @@ public final class MainActivity extends Activity implements Gps.Listener, Music.
     private FrameLayout root;
     private TextView clock, date, weatherTemp, weatherText, vitalsText;
     private View weatherBox, vitalsBox;
-    private TextView speedValue, compassText, altitudeText;
+    private Gauge gauge;
+    private Gauge.Compass compass;
+    private TextView headingText, altitudeText;
+    private LinearLayout placesRow, haRow;
     private TextView tripDist, tripTime, sprintText;
     private TextView musicTitle, musicArtist, musicSource;
     private ImageView musicArt, playBtn;
     private ProgressLine musicProgress;
-    private ImageView followBtn;
-    private TextView prefetchChip;
+
     private ImageView btBtn;
-    private String prefetchText;
     private FrameLayout appsOverlay;
     private GridView appsGrid;
     private TextView appsSysChip;
@@ -94,9 +96,8 @@ public final class MainActivity extends Activity implements Gps.Listener, Music.
         music.setListener(this);
 
         Ui.setup(this, true, prefs.accent(), prefs.scale());
-        map = new MapView(this);
-        map.setCallbacks(this);
-        map.setStart(prefs.lastLat(), prefs.lastLon(), prefs.hasLastPos());
+        places = new Places(this);
+        ha = new Ha(this);
 
         nightNow = computeNight();
         rebuild();
@@ -168,7 +169,6 @@ public final class MainActivity extends Activity implements Gps.Listener, Music.
         }
         gps.stop();
         music.stop();
-        map.shutdown();
         super.onDestroy();
     }
 
@@ -177,7 +177,6 @@ public final class MainActivity extends Activity implements Gps.Listener, Music.
         super.onNewIntent(intent);
         // Home-Taste: App-Liste schliessen und Karte wieder auf die Position setzen
         if (appsOverlay != null && appsOverlay.getVisibility() == View.VISIBLE) showApps(false);
-        else map.setFollow(true);
     }
 
     @Override
@@ -252,8 +251,6 @@ public final class MainActivity extends Activity implements Gps.Listener, Music.
 
     private void rebuild() {
         Ui.setup(this, nightNow, prefs.accent(), prefs.scale());
-        map.configure(nightNow, prefs.accent(), prefs.headingUp(), prefs.autoZoom(), map.zoom(), prefs.mapSource());
-        if (map.getParent() != null) ((ViewGroup) map.getParent()).removeView(map);
 
         root = new FrameLayout(this);
         root.setBackgroundColor(Ui.bg);
@@ -474,7 +471,7 @@ public final class MainActivity extends Activity implements Gps.Listener, Music.
         gridLp.topMargin = Ui.dp(10);
         dash.addView(grid, gridLp);
 
-        grid.addView(buildMapCard(), new LinearLayout.LayoutParams(0, -1, 1.3f));
+        grid.addView(buildCockpitCard(), new LinearLayout.LayoutParams(0, -1, 1.3f));
 
         LinearLayout right = new LinearLayout(this);
         right.setOrientation(LinearLayout.VERTICAL);
@@ -483,15 +480,9 @@ public final class MainActivity extends Activity implements Gps.Listener, Music.
         grid.addView(right, rightLp);
 
         right.addView(buildMusicCard(), new LinearLayout.LayoutParams(-1, 0, 1.05f));
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(-1, 0, 1f);
-        rowLp.topMargin = Ui.dp(10);
-        right.addView(row, rowLp);
-        row.addView(buildSpeedCard(), new LinearLayout.LayoutParams(0, -1, 1f));
-        LinearLayout.LayoutParams tripLp = new LinearLayout.LayoutParams(0, -1, 1f);
-        tripLp.leftMargin = Ui.dp(10);
-        row.addView(buildTripCard(), tripLp);
+        LinearLayout.LayoutParams tripLp = new LinearLayout.LayoutParams(-1, 0, 0.8f);
+        tripLp.topMargin = Ui.dp(10);
+        right.addView(buildTripCard(), tripLp);
         return dash;
     }
 
@@ -606,83 +597,545 @@ public final class MainActivity extends Activity implements Gps.Listener, Music.
         return lp;
     }
 
-    private View buildMapCard() {
-        FrameLayout card = new FrameLayout(this);
-        card.setBackground(Ui.round(Ui.card, 22));
-        card.setClipToOutline(true);
-        card.addView(map, new FrameLayout.LayoutParams(-1, -1));
+    // ----------------------------------------------------------------- Cockpit: Tacho, Ziele, Home Assistant
 
-        // oben links: Navi-App öffnen
-        LinearLayout open = new LinearLayout(this);
-        open.setOrientation(LinearLayout.HORIZONTAL);
-        open.setGravity(Gravity.CENTER_VERTICAL);
-        open.setPadding(Ui.dp(12), 0, Ui.dp(16), 0);
-        open.setBackground(Ui.pressable(Ui.withAlpha(Ui.card, 0xE6), 20));
-        ImageView navIc = new ImageView(this);
-        navIc.setImageDrawable(new Icon(Icon.NAV, Ui.accent));
-        open.addView(navIc, new LinearLayout.LayoutParams(Ui.dp(22), Ui.dp(22)));
-        String mapPkg = apps.forRole(prefs, Apps.ROLE_MAP);
-        TextView ot = Ui.text(this, 15, Ui.text, Ui.MEDIUM);
-        ot.setText(mapPkg != null ? apps.label(mapPkg) : "Navigation");
-        ot.setPadding(Ui.dp(8), 0, 0, 0);
-        open.addView(ot);
-        open.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                onMapTap();
-            }
-        });
-        FrameLayout.LayoutParams olp = new FrameLayout.LayoutParams(-2, Ui.dp(40), Gravity.TOP | Gravity.START);
-        olp.setMargins(Ui.dp(12), Ui.dp(12), 0, 0);
-        card.addView(open, olp);
+    private View buildCockpitCard() {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackground(Ui.cardBg());
+        int p = Ui.dp(16);
+        card.setPadding(p, Ui.dp(10), p, Ui.dp(14));
 
-        // rechts: Zoom und Folgen
-        LinearLayout ctl = new LinearLayout(this);
-        ctl.setOrientation(LinearLayout.VERTICAL);
-        int s = Ui.dp(46);
-        ImageView plus = glyph(Icon.PLUS, s, Ui.withAlpha(Ui.card, 0xE6), Ui.text, 0.5f);
-        ImageView minus = glyph(Icon.MINUS, s, Ui.withAlpha(Ui.card, 0xE6), Ui.text, 0.5f);
-        followBtn = glyph(Icon.LOCATE, s, Ui.withAlpha(Ui.card, 0xE6), Ui.accent, 0.46f);
-        plus.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                map.zoomBy(1);
-                prefs.mapZoom(map.zoom());
-            }
-        });
-        minus.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                map.zoomBy(-1);
-                prefs.mapZoom(map.zoom());
-            }
-        });
-        followBtn.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                map.setFollow(true);
-            }
-        });
-        for (ImageView b : new ImageView[]{plus, minus, followBtn}) {
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(s, s);
-            lp.bottomMargin = Ui.dp(8);
-            ctl.addView(b, lp);
-        }
-        FrameLayout.LayoutParams clp = new FrameLayout.LayoutParams(-2, -2, Gravity.END | Gravity.CENTER_VERTICAL);
-        clp.rightMargin = Ui.dp(12);
-        card.addView(ctl, clp);
+        // Tacho + Kompass
+        LinearLayout top = new LinearLayout(this);
+        top.setOrientation(LinearLayout.HORIZONTAL);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        card.addView(top, new LinearLayout.LayoutParams(-1, 0, 1f));
+        gauge = new Gauge(this);
+        gauge.setMax(prefs.gaugeMax());
+        top.addView(gauge, new LinearLayout.LayoutParams(0, -1, 1.35f));
 
-        // unten links: Fortschritt beim Speichern der Offline-Karte
-        prefetchChip = Ui.text(this, 13, Ui.text, Ui.MEDIUM);
-        prefetchChip.setPadding(Ui.dp(14), Ui.dp(8), Ui.dp(14), Ui.dp(8));
-        prefetchChip.setBackground(Ui.round(Ui.withAlpha(Ui.card, 0xE6), 16));
-        prefetchChip.setText(prefetchText);
-        prefetchChip.setVisibility(prefetchText != null ? View.VISIBLE : View.GONE);
-        FrameLayout.LayoutParams plp = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.START);
-        plp.setMargins(Ui.dp(12), 0, 0, Ui.dp(12));
-        card.addView(prefetchChip, plp);
-        onFollowChanged(map.following());
+        LinearLayout side = new LinearLayout(this);
+        side.setOrientation(LinearLayout.VERTICAL);
+        side.setGravity(Gravity.CENTER);
+        top.addView(side, new LinearLayout.LayoutParams(0, -1, 0.65f));
+        compass = new Gauge.Compass(this);
+        side.addView(compass, new LinearLayout.LayoutParams(-1, 0, 1f));
+        headingText = Ui.text(this, 15, Ui.text, Ui.MEDIUM);
+        headingText.setGravity(Gravity.CENTER);
+        headingText.setPadding(0, Ui.dp(6), 0, Ui.dp(2));
+        side.addView(headingText, new LinearLayout.LayoutParams(-1, -2));
+        altitudeText = Ui.text(this, 14, Ui.textDim, Ui.REGULAR);
+        altitudeText.setGravity(Gravity.CENTER);
+        side.addView(altitudeText, new LinearLayout.LayoutParams(-1, -2));
+
+        // Navi-Ziele
+        card.addView(sectionLabel("Ziele"));
+        placesRow = chipRow(card);
+        fillPlaces();
+
+        // Home Assistant
+        card.addView(sectionLabel("Home Assistant"));
+        haRow = chipRow(card);
+        fillHa();
         return card;
+    }
+
+    private TextView sectionLabel(String s) {
+        TextView t = Ui.label(this, s);
+        t.setPadding(Ui.dp(2), Ui.dp(10), 0, Ui.dp(8));
+        return t;
+    }
+
+    private LinearLayout chipRow(LinearLayout parent) {
+        android.widget.HorizontalScrollView sv = new android.widget.HorizontalScrollView(this);
+        sv.setHorizontalScrollBarEnabled(false);
+        sv.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        sv.addView(row);
+        parent.addView(sv, new LinearLayout.LayoutParams(-1, Ui.dp(52)));
+        return row;
+    }
+
+    private LinearLayout bigChip(int icon, int iconColor, String text, boolean faint) {
+        LinearLayout l = new LinearLayout(this);
+        l.setOrientation(LinearLayout.HORIZONTAL);
+        l.setGravity(Gravity.CENTER_VERTICAL);
+        l.setPadding(Ui.dp(14), 0, Ui.dp(18), 0);
+        l.setBackground(Ui.pressable(faint ? Ui.withAlpha(Ui.cardHi, 0x90) : Ui.cardHi, 18));
+        ImageView iv = new ImageView(this);
+        iv.setImageDrawable(new Icon(icon, iconColor));
+        l.addView(iv, new LinearLayout.LayoutParams(Ui.dp(22), Ui.dp(22)));
+        TextView t = Ui.text(this, 16, faint ? Ui.textDim : Ui.text, Ui.MEDIUM);
+        t.setText(text);
+        t.setPadding(Ui.dp(10), 0, 0, 0);
+        l.addView(t);
+        return l;
+    }
+
+    private void addChip(LinearLayout row, View chip) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -1);
+        lp.rightMargin = Ui.dp(8);
+        row.addView(chip, lp);
+    }
+
+    // ----------------------------------------------------------------- Navi-Ziele
+
+    private void fillPlaces() {
+        if (placesRow == null) return;
+        placesRow.removeAllViews();
+        final List<Places.Place> list = places.load();
+        for (int i = 0; i < list.size(); i++) {
+            final int idx = i;
+            final Places.Place pl = list.get(i);
+            String low = pl.name.toLowerCase(Locale.ROOT);
+            boolean home = low.contains("hause") || low.contains("home") || low.contains("heim");
+            LinearLayout chip = bigChip(home ? Icon.HOME : Icon.PIN, Ui.accent, pl.name, false);
+            chip.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    if (!Places.navigate(MainActivity.this, apps.forRole(prefs, Apps.ROLE_MAP), pl)) {
+                        toast("Keine Navi-App gefunden");
+                    }
+                }
+            });
+            chip.setOnLongClickListener(new View.OnLongClickListener() {
+                @Override
+                public boolean onLongClick(View v) {
+                    placeMenu(idx);
+                    return true;
+                }
+            });
+            addChip(placesRow, chip);
+        }
+        if (list.size() < Places.MAX) {
+            LinearLayout add = bigChip(Icon.PLUS, Ui.textDim, list.isEmpty() ? "Ziel hinzufügen" : "Ziel", true);
+            add.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    addPlaceDialog(-1);
+                }
+            });
+            addChip(placesRow, add);
+        }
+    }
+
+    private void placeMenu(final int idx) {
+        final List<Places.Place> list = places.load();
+        if (idx >= list.size()) return;
+        final Places.Place pl = list.get(idx);
+        String[] items = {"Umbenennen", "Ort neu festlegen", "Nach links", "Entfernen"};
+        dialog().setTitle(pl.name).setItems(items, new DialogInterface.OnClickListener() {
+            @Override
+            public void onClick(DialogInterface d, int which) {
+                if (which == 0) {
+                    askText("Ziel umbenennen", pl.name, new TextEntered() {
+                        @Override
+                        public void entered(String s) {
+                            pl.name = s;
+                            places.save(list);
+                            fillPlaces();
+                        }
+                    });
+                } else if (which == 1) {
+                    addPlaceDialog(idx);
+                } else if (which == 2 && idx > 0) {
+                    list.add(idx - 1, list.remove(idx));
+                    places.save(list);
+                    fillPlaces();
+                } else if (which == 3) {
+                    confirm("„" + pl.name + "“ entfernen?", new Runnable() {
+                        @Override
+                        public void run() {
+                            list.remove(idx);
+                            places.save(list);
+                            fillPlaces();
+                        }
+                    });
+                }
+            }
+        }).show();
+    }
+
+    /** Neues Ziel (replaceIdx = -1) oder Ort eines bestehenden Ziels neu setzen. */
+    private void addPlaceDialog(final int replaceIdx) {
+        final List<Places.Place> list = places.load();
+        LinearLayout form = new LinearLayout(this);
+        form.setOrientation(LinearLayout.VERTICAL);
+        int p = Ui.dp(20);
+        form.setPadding(p, Ui.dp(8), p, 0);
+        final android.widget.EditText name = new android.widget.EditText(this);
+        name.setHint("Name, z. B. Zuhause");
+        name.setSingleLine(true);
+        if (replaceIdx >= 0) name.setText(list.get(replaceIdx).name);
+        form.addView(name);
+        final android.widget.EditText where = new android.widget.EditText(this);
+        where.setHint("Adresse, Koordinaten oder Karten-Link");
+        where.setSingleLine(true);
+        form.addView(where);
+        TextView hint = Ui.text(this, 13, Ui.textDim, Ui.REGULAR);
+        hint.setSingleLine(false);
+        hint.setText("Adressen suchen braucht Internet. Ohne Internet: „Aktuelle Position“ nehmen "
+                + "oder Koordinaten eingeben (z. B. 47.3769, 8.5417).");
+        hint.setPadding(0, Ui.dp(8), 0, 0);
+        form.addView(hint);
+
+        final AlertDialog dlg = dialog().setTitle(replaceIdx >= 0 ? "Ort neu festlegen" : "Neues Ziel")
+                .setView(form)
+                .setPositiveButton("Suchen / Speichern", null)
+                .setNeutralButton("Aktuelle Position", null)
+                .setNegativeButton("Abbrechen", null).create();
+        dlg.setOnShowListener(new DialogInterface.OnShowListener() {
+            @Override
+            public void onShow(DialogInterface di) {
+                dlg.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        if (gps.last == null) {
+                            toast("Noch keine GPS-Position");
+                            return;
+                        }
+                        storePlace(list, replaceIdx, name.getText().toString(), "Mein Ort",
+                                gps.last.getLatitude(), gps.last.getLongitude());
+                        dlg.dismiss();
+                    }
+                });
+                dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        final String q = where.getText().toString().trim();
+                        final String n = name.getText().toString();
+                        double[] c = Places.parseCoords(q);
+                        if (c != null) {
+                            storePlace(list, replaceIdx, n, q, c[0], c[1]);
+                            dlg.dismiss();
+                            return;
+                        }
+                        if (q.isEmpty()) {
+                            toast("Adresse oder Koordinaten eingeben");
+                            return;
+                        }
+                        toast("Suche …");
+                        new Thread(new Runnable() {
+                            @Override
+                            public void run() {
+                                final List<Places.Place> res = Places.search(q);
+                                main.post(new Runnable() {
+                                    @Override
+                                    public void run() {
+                                        if (res.isEmpty()) {
+                                            toast("Nichts gefunden (oder kein Internet)");
+                                            return;
+                                        }
+                                        dlg.dismiss();
+                                        pickSearchResult(res, list, replaceIdx, n);
+                                    }
+                                });
+                            }
+                        }, "geocode").start();
+                    }
+                });
+            }
+        });
+        dlg.show();
+    }
+
+    private void pickSearchResult(final List<Places.Place> res, final List<Places.Place> list,
+                                  final int replaceIdx, final String name) {
+        String[] items = new String[res.size()];
+        for (int i = 0; i < res.size(); i++) items[i] = res.get(i).name;
+        dialog().setTitle("Welcher Ort?").setItems(items, new DialogInterface.OnClickListener() {
+            @Override
+            public void onClick(DialogInterface d, int which) {
+                Places.Place r = res.get(which);
+                String fallback = r.name.split(",")[0].trim();
+                storePlace(list, replaceIdx, name, fallback, r.lat, r.lon);
+            }
+        }).setNegativeButton("Abbrechen", null).show();
+    }
+
+    private void storePlace(List<Places.Place> list, int replaceIdx, String name, String fallback,
+                            double lat, double lon) {
+        String n = name == null || name.trim().isEmpty() ? fallback : name.trim();
+        if (replaceIdx >= 0 && replaceIdx < list.size()) {
+            Places.Place pl = list.get(replaceIdx);
+            pl.name = n;
+            pl.lat = lat;
+            pl.lon = lon;
+        } else {
+            list.add(new Places.Place(n, lat, lon));
+        }
+        places.save(list);
+        fillPlaces();
+        toast("Gespeichert: " + n);
+    }
+
+    // ----------------------------------------------------------------- Home Assistant
+
+    private void fillHa() {
+        if (haRow == null) return;
+        haRow.removeAllViews();
+        if (!ha.configured()) {
+            LinearLayout c = bigChip(Icon.HOME, Ui.textDim, "Home Assistant verbinden", true);
+            c.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    haSetupDialog();
+                }
+            });
+            addChip(haRow, c);
+            return;
+        }
+        final List<Ha.Btn> list = ha.buttons();
+        for (int i = 0; i < list.size(); i++) {
+            final int idx = i;
+            final Ha.Btn b = list.get(i);
+            final LinearLayout chip = bigChip(Icon.HOME, Ui.accent, b.name, false);
+            chip.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    pressHa(chip, b);
+                }
+            });
+            chip.setOnLongClickListener(new View.OnLongClickListener() {
+                @Override
+                public boolean onLongClick(View v) {
+                    haMenu(idx);
+                    return true;
+                }
+            });
+            addChip(haRow, chip);
+        }
+        if (list.size() < Ha.MAX) {
+            LinearLayout add = bigChip(Icon.PLUS, Ui.textDim, list.isEmpty() ? "Knopf hinzufügen" : "Knopf", true);
+            add.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    addHaButton();
+                }
+            });
+            addChip(haRow, add);
+        }
+    }
+
+    private void pressHa(final View chip, final Ha.Btn b) {
+        chip.setAlpha(0.5f);
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                final boolean ok = ha.press(b);
+                main.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        chip.setAlpha(1f);
+                        toast(ok ? b.name + " ausgelöst" : "Home Assistant nicht erreichbar");
+                    }
+                });
+            }
+        }, "ha-press").start();
+    }
+
+    private void haMenu(final int idx) {
+        final List<Ha.Btn> list = ha.buttons();
+        if (idx >= list.size()) return;
+        final Ha.Btn b = list.get(idx);
+        String[] items = {"Umbenennen", "Nach links", "Entfernen"};
+        dialog().setTitle(b.name + "  (" + b.entity + ")").setItems(items, new DialogInterface.OnClickListener() {
+            @Override
+            public void onClick(DialogInterface d, int which) {
+                if (which == 0) {
+                    askText("Knopf umbenennen", b.name, new TextEntered() {
+                        @Override
+                        public void entered(String s) {
+                            b.name = s;
+                            ha.saveButtons(list);
+                            fillHa();
+                        }
+                    });
+                } else if (which == 1 && idx > 0) {
+                    list.add(idx - 1, list.remove(idx));
+                    ha.saveButtons(list);
+                    fillHa();
+                } else if (which == 2) {
+                    confirm("Knopf „" + b.name + "“ entfernen?", new Runnable() {
+                        @Override
+                        public void run() {
+                            list.remove(idx);
+                            ha.saveButtons(list);
+                            fillHa();
+                        }
+                    });
+                }
+            }
+        }).show();
+    }
+
+    private void haSetupDialog() {
+        LinearLayout form = new LinearLayout(this);
+        form.setOrientation(LinearLayout.VERTICAL);
+        int p = Ui.dp(20);
+        form.setPadding(p, Ui.dp(8), p, 0);
+        final android.widget.EditText url = new android.widget.EditText(this);
+        url.setHint("Adresse, z. B. https://xxxx.ui.nabu.casa");
+        url.setSingleLine(true);
+        url.setText(ha.url());
+        form.addView(url);
+        final android.widget.EditText token = new android.widget.EditText(this);
+        token.setHint("Langlebiges Zugriffstoken");
+        token.setSingleLine(true);
+        token.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        token.setText(ha.token());
+        form.addView(token);
+        TextView hint = Ui.text(this, 13, Ui.textDim, Ui.REGULAR);
+        hint.setSingleLine(false);
+        hint.setText("Token erstellen: Home Assistant > Profil > Sicherheit > Langlebige Zugriffstoken. "
+                + "Unterwegs braucht es eine von aussen erreichbare Adresse und Internet (Hotspot).");
+        hint.setPadding(0, Ui.dp(8), 0, 0);
+        form.addView(hint);
+        dialog().setTitle("Home Assistant verbinden").setView(form)
+                .setPositiveButton("Testen & speichern", new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface d, int w) {
+                        ha.setAccess(url.getText().toString(), token.getText().toString());
+                        fillHa();
+                        new Thread(new Runnable() {
+                            @Override
+                            public void run() {
+                                final boolean ok = ha.test();
+                                main.post(new Runnable() {
+                                    @Override
+                                    public void run() {
+                                        toast(ok ? "Verbunden mit Home Assistant" : "Keine Verbindung – Adresse/Token prüfen");
+                                    }
+                                });
+                            }
+                        }, "ha-test").start();
+                    }
+                }).setNegativeButton("Abbrechen", null).show();
+    }
+
+    private void addHaButton() {
+        toast("Lade Geräte aus Home Assistant …");
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                final List<Ha.Entity> ents = ha.entities();
+                main.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (ents == null) {
+                            toast("Home Assistant nicht erreichbar");
+                            return;
+                        }
+                        pickHaEntity(ents);
+                    }
+                });
+            }
+        }, "ha-states").start();
+    }
+
+    /** Liste mit Suchfeld: Skripte, Szenen, Tore, Schalter, Lichter … */
+    private void pickHaEntity(final List<Ha.Entity> all) {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        final android.widget.EditText filter = new android.widget.EditText(this);
+        filter.setHint("Suchen, z. B. Garage");
+        filter.setSingleLine(true);
+        LinearLayout.LayoutParams flp = new LinearLayout.LayoutParams(-1, -2);
+        flp.setMargins(Ui.dp(20), 0, Ui.dp(20), 0);
+        box.addView(filter, flp);
+        final ListView lv = new ListView(this);
+        box.addView(lv, new LinearLayout.LayoutParams(-1, Ui.dp(320)));
+        final List<Ha.Entity> shown = new ArrayList<>(all);
+        final android.widget.ArrayAdapter<String> ad = new android.widget.ArrayAdapter<String>(this,
+                android.R.layout.simple_list_item_2, android.R.id.text1, new ArrayList<String>()) {
+            @Override
+            public View getView(int pos, View v, ViewGroup parent) {
+                View row = super.getView(pos, v, parent);
+                ((TextView) row.findViewById(android.R.id.text1)).setText(shown.get(pos).name);
+                ((TextView) row.findViewById(android.R.id.text2)).setText(shown.get(pos).id);
+                return row;
+            }
+        };
+        final Runnable refresh = new Runnable() {
+            @Override
+            public void run() {
+                String f = filter.getText().toString().toLowerCase(Locale.ROOT).trim();
+                shown.clear();
+                ad.clear();
+                for (Ha.Entity e : all) {
+                    if (f.isEmpty() || e.name.toLowerCase(Locale.ROOT).contains(f) || e.id.contains(f)) {
+                        shown.add(e);
+                        ad.add(e.name);
+                    }
+                }
+                ad.notifyDataSetChanged();
+            }
+        };
+        lv.setAdapter(ad);
+        refresh.run();
+        filter.addTextChangedListener(new android.text.TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int a, int b, int c) {
+            }
+
+            @Override
+            public void onTextChanged(CharSequence s, int a, int b, int c) {
+                refresh.run();
+            }
+
+            @Override
+            public void afterTextChanged(android.text.Editable s) {
+            }
+        });
+        final AlertDialog dlg = dialog().setTitle("Knopf hinzufügen").setView(box)
+                .setNegativeButton("Abbrechen", null).create();
+        lv.setOnItemClickListener(new AdapterView.OnItemClickListener() {
+            @Override
+            public void onItemClick(AdapterView<?> parent, View view, int pos, long id) {
+                Ha.Entity e = shown.get(pos);
+                List<Ha.Btn> list = ha.buttons();
+                list.add(new Ha.Btn(e.name, e.id));
+                ha.saveButtons(list);
+                dlg.dismiss();
+                fillHa();
+            }
+        });
+        dlg.show();
+    }
+
+    // ----------------------------------------------------------------- kleine Dialoge
+
+    private interface TextEntered {
+        void entered(String s);
+    }
+
+    private void askText(String title, String value, final TextEntered cb) {
+        final android.widget.EditText e = new android.widget.EditText(this);
+        e.setSingleLine(true);
+        e.setText(value);
+        e.setSelectAllOnFocus(true);
+        FrameLayout wrap = new FrameLayout(this);
+        int p = Ui.dp(20);
+        wrap.setPadding(p, Ui.dp(8), p, 0);
+        wrap.addView(e);
+        dialog().setTitle(title).setView(wrap).setPositiveButton("OK", new DialogInterface.OnClickListener() {
+            @Override
+            public void onClick(DialogInterface d, int w) {
+                String s = e.getText().toString().trim();
+                if (!s.isEmpty()) cb.entered(s);
+            }
+        }).setNegativeButton("Abbrechen", null).show();
+    }
+
+    private void confirm(String question, final Runnable yes) {
+        dialog().setMessage(question).setPositiveButton("Ja", new DialogInterface.OnClickListener() {
+            @Override
+            public void onClick(DialogInterface d, int w) {
+                yes.run();
+            }
+        }).setNegativeButton("Nein", null).show();
     }
 
     private View buildMusicCard() {
@@ -816,33 +1269,6 @@ public final class MainActivity extends Activity implements Gps.Listener, Music.
             }
         });
         return l;
-    }
-
-    private View buildSpeedCard() {
-        LinearLayout card = new LinearLayout(this);
-        card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackground(Ui.cardBg());
-        int p = Ui.dp(16);
-        card.setPadding(p, Ui.dp(14), p, Ui.dp(14));
-        card.addView(Ui.label(this, "Tempo"));
-
-        LinearLayout mid = new LinearLayout(this);
-        mid.setOrientation(LinearLayout.HORIZONTAL);
-        mid.setGravity(Gravity.BOTTOM | Gravity.START);
-        card.addView(mid, new LinearLayout.LayoutParams(-1, 0, 1f));
-        speedValue = Ui.text(this, 70, Ui.text, Ui.THIN);
-        mid.addView(speedValue);
-        TextView unit = Ui.text(this, 15, Ui.textDim, Ui.MEDIUM);
-        unit.setText("km/h");
-        unit.setPadding(Ui.dp(6), 0, 0, Ui.dp(10));
-        mid.addView(unit);
-
-        compassText = Ui.text(this, 15, Ui.text, Ui.MEDIUM);
-        altitudeText = Ui.text(this, 14, Ui.textDim, Ui.REGULAR);
-        compassText.setPadding(0, Ui.dp(8), 0, Ui.dp(4));
-        card.addView(compassText);
-        card.addView(altitudeText);
-        return card;
     }
 
     private View buildTripCard() {
@@ -1153,19 +1579,13 @@ public final class MainActivity extends Activity implements Gps.Listener, Music.
 
     @Override
     public void onGps(Gps g) {
-        if (speedValue == null) return;
+        if (gauge == null) return;
         boolean fix = g.hasFix();
-        speedValue.setText(fix ? String.valueOf(Math.round(g.speedKmh)) : "–");
-        speedValue.setTextColor(fix ? Ui.text : Ui.textFaint);
-        if (fix && !Float.isNaN(g.bearing)) {
-            compassText.setText(Gps.compass(g.bearing) + "  " + Math.round(g.bearing) + "°");
-        } else {
-            compassText.setText(fix ? "Kompass: im Stand –" : (hasLocation() ? "Suche GPS …" : "Standort nicht erlaubt"));
-        }
-        altitudeText.setText(Double.isNaN(g.altitude) ? "Höhe –" : "Höhe " + Math.round(g.altitude) + " m ü. M.");
-        if (g.last != null) {
-            map.update(g.last.getLatitude(), g.last.getLongitude(), g.bearing, g.speedKmh, fix);
-        }
+        gauge.setSpeed(g.speedKmh, fix);
+        compass.setBearing(fix ? g.bearing : Float.NaN);
+        if (fix && !Float.isNaN(g.bearing)) headingText.setText("Richtung " + Gps.compass(g.bearing));
+        else headingText.setText(fix ? "Im Stand" : (hasLocation() ? "Suche GPS …" : "Standort nicht erlaubt"));
+        altitudeText.setText(Double.isNaN(g.altitude) ? "Höhe –" : Math.round(g.altitude) + " m ü. M.");
         updateTrip();
     }
 
@@ -1293,56 +1713,38 @@ public final class MainActivity extends Activity implements Gps.Listener, Music.
         weatherText.setTextColor(weather.frost() ? 0xFF64D2FF : Ui.textDim);
     }
 
-    // ================================================================= Karte
-
-    @Override
-    public void onMapTap() {
-        String pkg = apps.forRole(prefs, Apps.ROLE_MAP);
-        if (pkg != null && apps.launch(pkg)) return;
-        try {
-            Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q="));
-            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            startActivity(i);
-        } catch (ActivityNotFoundException e) {
-            pickRole(Apps.ROLE_MAP);
-        }
-    }
-
-    @Override
-    public void onFollowChanged(boolean follow) {
-        if (followBtn != null) followBtn.setAlpha(follow ? 0.45f : 1f);
-    }
-
     // ================================================================= Einstellungen
 
+    private java.io.File oldTiles() {
+        return new java.io.File(getCacheDir(), "tiles");
+    }
+
     private void settings() {
-        final String[] items = {
+        final boolean tiles = oldTiles().exists();
+        List<String> items = new ArrayList<>(java.util.Arrays.asList(
                 "Design: " + Prefs.THEME_NAMES[prefs.theme()],
                 "Akzentfarbe: " + Prefs.ACCENT_NAMES[prefs.accentIndex()],
                 "Leiste: " + Prefs.BAR_NAMES[prefs.bar()],
                 "Symbole in der Leiste: " + Prefs.ICON_NAMES[prefs.iconStyle()],
                 "Grösse: " + prefs.scale() + " %",
-                "Karte in Fahrtrichtung: " + (prefs.headingUp() ? "an" : "aus (Norden oben)"),
-                "Karte zoomt mit Tempo: " + (prefs.autoZoom() ? "an" : "aus"),
-                "Kartenquelle: " + MapView.SRC_NAMES[prefs.mapSource()],
-                map.isPrefetching() ? "Offline-Karte: Download abbrechen" : "Karte offline speichern …",
+                "Tacho-Skala: bis " + prefs.gaugeMax() + " km/h",
+                "Tacho-Korrektur: " + (prefs.speedOffset() > 0 ? "+" : "") + prefs.speedOffset() + " %",
                 "Navigations-App: " + roleName(Apps.ROLE_MAP),
                 "Musik-App: " + roleName(Apps.ROLE_MUSIC),
                 "Radio-App: " + roleName(Apps.ROLE_RADIO),
                 "CarPlay-/Android-Auto-App: " + roleName(Apps.ROLE_CAR),
                 "Bluetooth-App: " + roleName(Apps.ROLE_BT, "Android-Einstellungen"),
                 "Telefon-App: " + roleName(Apps.ROLE_PHONE, "Wähltastatur"),
-                "Tacho-Korrektur: " + (prefs.speedOffset() > 0 ? "+" : "") + prefs.speedOffset() + " %",
+                "Home Assistant: " + (ha.configured() ? "verbunden – ändern" : "verbinden"),
                 "Wetter: " + (prefs.weather() ? "an" : "aus"),
                 "Systemwerte: " + (prefs.vitals() ? "an" : "aus"),
                 "Berechtigungen prüfen",
                 "Als Startbildschirm festlegen",
-                "Android-Einstellungen",
-        };
-        dialog().setTitle("Lumen Drive").setItems(items, new DialogInterface.OnClickListener() {
+                "Android-Einstellungen"));
+        if (tiles) items.add("Alten Karten-Speicher löschen");
+        dialog().setTitle("Lumen Drive").setItems(items.toArray(new String[0]), new DialogInterface.OnClickListener() {
             @Override
             public void onClick(DialogInterface d, int which) {
-                boolean reopen = true;
                 switch (which) {
                     case 0:
                         prefs.theme((prefs.theme() + 1) % Prefs.THEME_NAMES.length);
@@ -1363,115 +1765,85 @@ public final class MainActivity extends Activity implements Gps.Listener, Music.
                         prefs.scale(Prefs.SCALES[(i + 1) % Prefs.SCALES.length]);
                         break;
                     }
-                    case 5:
-                        prefs.headingUp(!prefs.headingUp());
+                    case 5: {
+                        int m = prefs.gaugeMax();
+                        prefs.gaugeMax(m == 160 ? 200 : m == 200 ? 240 : 160);
                         break;
-                    case 6:
-                        prefs.autoZoom(!prefs.autoZoom());
-                        break;
-                    case 7:
-                        prefs.mapSource((prefs.mapSource() + 1) % MapView.SRC_NAMES.length);
-                        break;
-                    case 8:
-                        if (map.isPrefetching()) map.cancelPrefetch();
-                        else offlineMapDialog();
-                        return;
-                    case 9:
-                        pickRole(Apps.ROLE_MAP);
-                        return;
-                    case 10:
-                        pickRole(Apps.ROLE_MUSIC);
-                        return;
-                    case 11:
-                        pickRole(Apps.ROLE_RADIO);
-                        return;
-                    case 12:
-                        pickRole(Apps.ROLE_CAR);
-                        return;
-                    case 13:
-                        pickRole(Apps.ROLE_BT);
-                        return;
-                    case 14:
-                        pickRole(Apps.ROLE_PHONE);
-                        return;
-                    case 15: {
+                    }
+                    case 6: {
                         int v = prefs.speedOffset() + 1;
                         if (v > 10) v = -10;
                         prefs.speedOffset(v);
                         break;
                     }
-                    case 16:
+                    case 7:
+                        pickRole(Apps.ROLE_MAP);
+                        return;
+                    case 8:
+                        pickRole(Apps.ROLE_MUSIC);
+                        return;
+                    case 9:
+                        pickRole(Apps.ROLE_RADIO);
+                        return;
+                    case 10:
+                        pickRole(Apps.ROLE_CAR);
+                        return;
+                    case 11:
+                        pickRole(Apps.ROLE_BT);
+                        return;
+                    case 12:
+                        pickRole(Apps.ROLE_PHONE);
+                        return;
+                    case 13:
+                        haSetupDialog();
+                        return;
+                    case 14:
                         prefs.weather(!prefs.weather());
                         if (prefs.weather()) weatherAt = 0;
                         break;
-                    case 17:
+                    case 15:
                         prefs.vitals(!prefs.vitals());
                         break;
-                    case 18:
-                        reopen = false;
+                    case 16:
                         onboarding();
-                        break;
-                    case 19:
-                        reopen = false;
+                        return;
+                    case 17:
                         openHomeSettings();
-                        break;
-                    case 20:
-                        reopen = false;
+                        return;
+                    case 18:
                         try {
                             startActivity(new Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
                         } catch (Throwable t) {
                             toast("Nicht verfügbar");
                         }
-                        break;
+                        return;
+                    case 19:
+                        confirm("Die gespeicherten Kartenteile der alten Kartenansicht löschen? "
+                                + "Sie werden nicht mehr gebraucht.", new Runnable() {
+                            @Override
+                            public void run() {
+                                new Thread(new Runnable() {
+                                    @Override
+                                    public void run() {
+                                        deleteTree(oldTiles());
+                                    }
+                                }, "tiles-delete").start();
+                                toast("Karten-Speicher wird gelöscht");
+                            }
+                        });
+                        return;
                 }
                 rebuild();
-                if (reopen) settings();
+                settings();
             }
         }).setNegativeButton("Fertig", null).show();
     }
 
-    private void offlineMapDialog() {
-        final double lat = gps.last != null ? gps.last.getLatitude() : prefs.lastLat();
-        final double lon = gps.last != null ? gps.last.getLongitude() : prefs.lastLon();
-        String[] items = {
-                "Umgebung 25 km, detailliert (ca. 120 MB)",
-                "Ganze Schweiz, Übersicht (ca. 60 MB)",
-                "Ganze Schweiz, mit Strassen (ca. 250 MB)"};
-        dialog().setTitle("Landeskarte offline speichern").setItems(items, new DialogInterface.OnClickListener() {
-            @Override
-            public void onClick(DialogInterface d, int which) {
-                if (prefs.mapSource() != MapView.SRC_SWISS) {
-                    prefs.mapSource(MapView.SRC_SWISS);
-                    rebuild();
-                }
-                if (which == 0) {
-                    double dLat = 25 / 111.0, dLon = 25 / (111.0 * Math.cos(Math.toRadians(lat)));
-                    map.prefetch(lat - dLat, lon - dLon, lat + dLat, lon + dLon, 8, 15, progress);
-                } else if (which == 1) {
-                    map.prefetch(45.8, 5.9, 47.85, 10.55, 7, 12, progress);
-                } else {
-                    map.prefetch(45.8, 5.9, 47.85, 10.55, 7, 13, progress);
-                }
-                toast("Download läuft im Hintergrund – WLAN empfohlen");
-            }
-        }).setNegativeButton("Abbrechen", null).show();
+    private static void deleteTree(java.io.File f) {
+        java.io.File[] l = f.listFiles();
+        if (l != null) for (java.io.File c : l) deleteTree(c);
+        f.delete();
     }
-
-    private final MapView.Progress progress = new MapView.Progress() {
-        @Override
-        public void onProgress(int done, int total, boolean finished) {
-            if (finished) {
-                prefetchText = null;
-                toast(total == 0 ? "Gebiet ist schon offline gespeichert" : "Offline-Karte gespeichert (" + done + " Kacheln)");
-            } else {
-                prefetchText = "Offline-Karte  " + (total > 0 ? done * 100 / total : 0) + " %";
-            }
-            if (prefetchChip != null) {
-                prefetchChip.setText(prefetchText);
-                prefetchChip.setVisibility(prefetchText != null ? View.VISIBLE : View.GONE);
-            }
-        }
-    };
 
     private String roleName(String role) {
         return roleName(role, "keine gefunden");
