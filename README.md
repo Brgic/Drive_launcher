@@ -10,6 +10,7 @@ zwischen Werks-Cockpit und Lumen TV: feste Kacheln auf dunklem Grund, eine Akzen
 - **Navi-Ziele**: bis zu 6 Knöpfe (z. B. Zuhause, Büro). Ein Tipp startet die Route direkt in CoMaps.
   Ziele per aktueller Position, Koordinaten, Karten-Link oder Adresssuche (Internet) anlegen.
 - **Home Assistant**: bis zu 6 Knöpfe für Skripte, Szenen, Tore, Schalter oder Lichter (REST-API mit Token).
+- **Kacheln bearbeiten** (Einstellungen): jede Kachel ein-/ausblenden, Grösse (klein/mittel/gross), Spalte und Reihenfolge wählen.
 - **Musik**: Titel, Interpret, Cover, Fortschritt und Steuerung der gerade laufenden App (auch Bluetooth
   und die Radio-App des Herstellers). Dazu Knöpfe für Radio und CarPlay/Android Auto.
 - **Trip**: Strecke, Fahrzeit und ein 0–100-Timer, der ab Stillstand automatisch misst (mit Bestzeit).

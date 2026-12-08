@@ -55,6 +55,7 @@ public final class MainActivity extends Activity implements Gps.Listener, Music.
     private Vitals vitals;
     private Places places;
     private Ha ha;
+    private Tiles tiles;
 
     private List<Apps.App> allApps = new ArrayList<>();
     private Weather weather;
@@ -98,6 +99,7 @@ public final class MainActivity extends Activity implements Gps.Listener, Music.
         Ui.setup(this, true, prefs.accent(), prefs.scale());
         places = new Places(this);
         ha = new Ha(this);
+        tiles = new Tiles(this);
 
         nightNow = computeNight();
         rebuild();
@@ -251,6 +253,15 @@ public final class MainActivity extends Activity implements Gps.Listener, Music.
 
     private void rebuild() {
         Ui.setup(this, nightNow, prefs.accent(), prefs.scale());
+
+        // Verweise auf alte Ansichten lösen (ausgeblendete Kacheln werden nicht mehr aktualisiert)
+        gauge = null;
+        compass = null;
+        placesRow = null;
+        haRow = null;
+        musicTitle = null;
+        musicProgress = null;
+        tripDist = null;
 
         root = new FrameLayout(this);
         root.setBackgroundColor(Ui.bg);
@@ -471,19 +482,67 @@ public final class MainActivity extends Activity implements Gps.Listener, Music.
         gridLp.topMargin = Ui.dp(10);
         dash.addView(grid, gridLp);
 
-        grid.addView(buildCockpitCard(), new LinearLayout.LayoutParams(0, -1, 1.3f));
-
-        LinearLayout right = new LinearLayout(this);
-        right.setOrientation(LinearLayout.VERTICAL);
-        LinearLayout.LayoutParams rightLp = new LinearLayout.LayoutParams(0, -1, 1f);
-        rightLp.leftMargin = Ui.dp(10);
-        grid.addView(right, rightLp);
-
-        right.addView(buildMusicCard(), new LinearLayout.LayoutParams(-1, 0, 1.05f));
-        LinearLayout.LayoutParams tripLp = new LinearLayout.LayoutParams(-1, 0, 0.8f);
-        tripLp.topMargin = Ui.dp(10);
-        right.addView(buildTripCard(), tripLp);
+        // Kacheln nach Einstellung in zwei Spalten verteilen
+        List<Tiles.Tile> list = tiles.load();
+        LinearLayout leftCol = column(), rightCol = column();
+        for (Tiles.Tile t : list) {
+            if (!t.on) continue;
+            LinearLayout col = t.left ? leftCol : rightCol;
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, 0, Tiles.SIZE_WEIGHT[t.size]);
+            if (col.getChildCount() > 0) lp.topMargin = Ui.dp(10);
+            col.addView(buildTile(t.id), lp);
+        }
+        boolean hasL = leftCol.getChildCount() > 0, hasR = rightCol.getChildCount() > 0;
+        if (hasL) grid.addView(leftCol, new LinearLayout.LayoutParams(0, -1, hasR ? Tiles.SPLIT[tiles.split()] : 1f));
+        if (hasR) {
+            LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(0, -1, 1f);
+            if (hasL) rlp.leftMargin = Ui.dp(10);
+            grid.addView(rightCol, rlp);
+        }
+        if (!hasL && !hasR) {
+            TextView empty = Ui.text(this, 16, Ui.textDim, Ui.REGULAR);
+            empty.setText("Alle Kacheln ausgeblendet – Einstellungen > Kacheln bearbeiten");
+            empty.setGravity(Gravity.CENTER);
+            grid.addView(empty, new LinearLayout.LayoutParams(0, -1, 1f));
+        }
         return dash;
+    }
+
+    private LinearLayout column() {
+        LinearLayout c = new LinearLayout(this);
+        c.setOrientation(LinearLayout.VERTICAL);
+        return c;
+    }
+
+    private View buildTile(String id) {
+        switch (id) {
+            case Tiles.COCKPIT:
+                return buildCockpitCard();
+            case Tiles.PLACES:
+                placesRow = chipCard("Ziele");
+                fillPlaces();
+                return (View) placesRow.getParent().getParent();
+            case Tiles.HA:
+                haRow = chipCard("Home Assistant");
+                fillHa();
+                return (View) haRow.getParent().getParent();
+            case Tiles.MUSIC:
+                return buildMusicCard();
+            default:
+                return buildTripCard();
+        }
+    }
+
+    /** Karte mit Titel und einer waagrecht scrollbaren Knopfreihe. Gibt die Reihe zurück. */
+    private LinearLayout chipCard(String title) {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setGravity(Gravity.CENTER_VERTICAL);
+        card.setBackground(Ui.cardBg());
+        int p = Ui.dp(16);
+        card.setPadding(p, Ui.dp(4), p, Ui.dp(10));
+        card.addView(sectionLabel(title));
+        return chipRow(card);
     }
 
     private View buildStatusRow() {
@@ -604,7 +663,7 @@ public final class MainActivity extends Activity implements Gps.Listener, Music.
         card.setOrientation(LinearLayout.VERTICAL);
         card.setBackground(Ui.cardBg());
         int p = Ui.dp(16);
-        card.setPadding(p, Ui.dp(10), p, Ui.dp(14));
+        card.setPadding(p, Ui.dp(10), p, Ui.dp(10));
 
         // Tacho + Kompass
         LinearLayout top = new LinearLayout(this);
@@ -629,15 +688,6 @@ public final class MainActivity extends Activity implements Gps.Listener, Music.
         altitudeText.setGravity(Gravity.CENTER);
         side.addView(altitudeText, new LinearLayout.LayoutParams(-1, -2));
 
-        // Navi-Ziele
-        card.addView(sectionLabel("Ziele"));
-        placesRow = chipRow(card);
-        fillPlaces();
-
-        // Home Assistant
-        card.addView(sectionLabel("Home Assistant"));
-        haRow = chipRow(card);
-        fillHa();
         return card;
     }
 
@@ -1720,10 +1770,11 @@ public final class MainActivity extends Activity implements Gps.Listener, Music.
     }
 
     private void settings() {
-        final boolean tiles = oldTiles().exists();
+        final boolean hasOldTiles = oldTiles().exists();
         List<String> items = new ArrayList<>(java.util.Arrays.asList(
                 "Design: " + Prefs.THEME_NAMES[prefs.theme()],
                 "Akzentfarbe: " + Prefs.ACCENT_NAMES[prefs.accentIndex()],
+                "Kacheln bearbeiten …",
                 "Leiste: " + Prefs.BAR_NAMES[prefs.bar()],
                 "Symbole in der Leiste: " + Prefs.ICON_NAMES[prefs.iconStyle()],
                 "Grösse: " + prefs.scale() + " %",
@@ -1741,7 +1792,7 @@ public final class MainActivity extends Activity implements Gps.Listener, Music.
                 "Berechtigungen prüfen",
                 "Als Startbildschirm festlegen",
                 "Android-Einstellungen"));
-        if (tiles) items.add("Alten Karten-Speicher löschen");
+        if (hasOldTiles) items.add("Alten Karten-Speicher löschen");
         dialog().setTitle("Lumen Drive").setItems(items.toArray(new String[0]), new DialogInterface.OnClickListener() {
             @Override
             public void onClick(DialogInterface d, int which) {
@@ -1754,70 +1805,73 @@ public final class MainActivity extends Activity implements Gps.Listener, Music.
                         prefs.accentIndex((prefs.accentIndex() + 1) % Prefs.ACCENTS.length);
                         break;
                     case 2:
+                        editTiles();
+                        return;
+                    case 3:
                         prefs.bar((prefs.bar() + 1) % Prefs.BAR_NAMES.length);
                         break;
-                    case 3:
+                    case 4:
                         prefs.iconStyle((prefs.iconStyle() + 1) % Prefs.ICON_NAMES.length);
                         break;
-                    case 4: {
+                    case 5: {
                         int i = 0;
                         for (int k = 0; k < Prefs.SCALES.length; k++) if (Prefs.SCALES[k] == prefs.scale()) i = k;
                         prefs.scale(Prefs.SCALES[(i + 1) % Prefs.SCALES.length]);
                         break;
                     }
-                    case 5: {
+                    case 6: {
                         int m = prefs.gaugeMax();
                         prefs.gaugeMax(m == 160 ? 200 : m == 200 ? 240 : 160);
                         break;
                     }
-                    case 6: {
+                    case 7: {
                         int v = prefs.speedOffset() + 1;
                         if (v > 10) v = -10;
                         prefs.speedOffset(v);
                         break;
                     }
-                    case 7:
+                    case 8:
                         pickRole(Apps.ROLE_MAP);
                         return;
-                    case 8:
+                    case 9:
                         pickRole(Apps.ROLE_MUSIC);
                         return;
-                    case 9:
+                    case 10:
                         pickRole(Apps.ROLE_RADIO);
                         return;
-                    case 10:
+                    case 11:
                         pickRole(Apps.ROLE_CAR);
                         return;
-                    case 11:
+                    case 12:
                         pickRole(Apps.ROLE_BT);
                         return;
-                    case 12:
+                    case 13:
                         pickRole(Apps.ROLE_PHONE);
                         return;
-                    case 13:
+                    case 14:
                         haSetupDialog();
                         return;
-                    case 14:
+                    case 15:
                         prefs.weather(!prefs.weather());
                         if (prefs.weather()) weatherAt = 0;
                         break;
-                    case 15:
+                    case 16:
                         prefs.vitals(!prefs.vitals());
                         break;
-                    case 16:
+                    case 17:
                         onboarding();
                         return;
-                    case 17:
+                    case 18:
                         openHomeSettings();
                         return;
-                    case 18:
+                    case 19:
                         try {
                             startActivity(new Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
                         } catch (Throwable t) {
                             toast("Nicht verfügbar");
                         }
                         return;
-                    case 19:
+                    case 20:
                         confirm("Die gespeicherten Kartenteile der alten Kartenansicht löschen? "
                                 + "Sie werden nicht mehr gebraucht.", new Runnable() {
                             @Override
@@ -1837,6 +1891,138 @@ public final class MainActivity extends Activity implements Gps.Listener, Music.
                 settings();
             }
         }).setNegativeButton("Fertig", null).show();
+    }
+
+    // ----------------------------------------------------------------- Kacheln bearbeiten
+
+    /** Liste aller Kacheln: ein/aus, Spalte, Grösse, Reihenfolge. Änderungen sieht man sofort dahinter. */
+    private void editTiles() {
+        final List<Tiles.Tile> list = tiles.load();
+        final LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(Ui.dp(16), Ui.dp(4), Ui.dp(16), 0);
+        final Runnable[] render = new Runnable[1];
+        render[0] = new Runnable() {
+            @Override
+            public void run() {
+                box.removeAllViews();
+                for (int i = 0; i < list.size(); i++) {
+                    final int idx = i;
+                    final Tiles.Tile t = list.get(i);
+                    LinearLayout row = new LinearLayout(MainActivity.this);
+                    row.setOrientation(LinearLayout.HORIZONTAL);
+                    row.setGravity(Gravity.CENTER_VERTICAL);
+                    row.setPadding(0, Ui.dp(6), 0, Ui.dp(6));
+
+                    android.widget.CheckBox cb = new android.widget.CheckBox(MainActivity.this);
+                    cb.setChecked(t.on);
+                    cb.setText(t.title());
+                    cb.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 16);
+                    cb.setOnCheckedChangeListener(new android.widget.CompoundButton.OnCheckedChangeListener() {
+                        @Override
+                        public void onCheckedChanged(android.widget.CompoundButton b, boolean on) {
+                            t.on = on;
+                            apply(list);
+                            render[0].run();
+                        }
+                    });
+                    row.addView(cb, new LinearLayout.LayoutParams(0, -2, 1f));
+
+                    row.addView(editBtn(t.left ? "Links" : "Rechts", t.on, new Runnable() {
+                        @Override
+                        public void run() {
+                            t.left = !t.left;
+                            apply(list);
+                            render[0].run();
+                        }
+                    }));
+                    row.addView(editBtn(Tiles.SIZE_NAMES[t.size], t.on, new Runnable() {
+                        @Override
+                        public void run() {
+                            t.size = (t.size + 1) % 3;
+                            apply(list);
+                            render[0].run();
+                        }
+                    }));
+                    row.addView(editBtn("▲", idx > 0, new Runnable() {
+                        @Override
+                        public void run() {
+                            if (idx == 0) return;
+                            list.add(idx - 1, list.remove(idx));
+                            apply(list);
+                            render[0].run();
+                        }
+                    }));
+                    row.addView(editBtn("▼", idx < list.size() - 1, new Runnable() {
+                        @Override
+                        public void run() {
+                            if (idx >= list.size() - 1) return;
+                            list.add(idx + 1, list.remove(idx));
+                            apply(list);
+                            render[0].run();
+                        }
+                    }));
+                    box.addView(row);
+                }
+                LinearLayout split = new LinearLayout(MainActivity.this);
+                split.setOrientation(LinearLayout.HORIZONTAL);
+                split.setGravity(Gravity.CENTER_VERTICAL);
+                split.setPadding(0, Ui.dp(10), 0, Ui.dp(6));
+                TextView l = new TextView(MainActivity.this);
+                l.setText("Spaltenbreite");
+                l.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 16);
+                split.addView(l, new LinearLayout.LayoutParams(0, -2, 1f));
+                split.addView(editBtn(Tiles.SPLIT_NAMES[tiles.split()], true, new Runnable() {
+                    @Override
+                    public void run() {
+                        tiles.split((tiles.split() + 1) % Tiles.SPLIT.length);
+                        apply(list);
+                        render[0].run();
+                    }
+                }));
+                box.addView(split);
+            }
+        };
+        render[0].run();
+        android.widget.ScrollView sv = new android.widget.ScrollView(this);
+        sv.addView(box);
+        dialog().setTitle("Kacheln bearbeiten").setView(sv)
+                .setPositiveButton("Fertig", null)
+                .setNeutralButton("Standard", new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface d, int w) {
+                        tiles.reset();
+                        tiles.split(1);
+                        rebuild();
+                    }
+                }).show();
+    }
+
+    private void apply(List<Tiles.Tile> list) {
+        tiles.save(list);
+        rebuild();
+    }
+
+    private TextView editBtn(String text, boolean enabled, final Runnable action) {
+        TextView b = new TextView(this);
+        b.setText(text);
+        b.setGravity(Gravity.CENTER);
+        b.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 14);
+        b.setTextColor(Ui.night ? 0xFFFFFFFF : 0xFF111418);
+        b.setPadding(Ui.dp(12), Ui.dp(8), Ui.dp(12), Ui.dp(8));
+        b.setBackground(Ui.pressable(Ui.night ? 0x22FFFFFF : 0x14000000, 14));
+        b.setAlpha(enabled ? 1f : 0.35f);
+        b.setEnabled(enabled);
+        b.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                action.run();
+            }
+        });
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+        lp.leftMargin = Ui.dp(6);
+        b.setLayoutParams(lp);
+        return b;
     }
 
     private static void deleteTree(java.io.File f) {
