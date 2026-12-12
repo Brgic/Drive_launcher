@@ -14,8 +14,8 @@ final class Prefs {
     static final int BAR_LEFT = 0, BAR_RIGHT = 1, BAR_BOTTOM = 2;
     static final String[] BAR_NAMES = {"Links", "Rechts", "Unten"};
 
-    static final int[] ACCENTS = {0xFF4FA3FF, 0xFF34C759, 0xFFFF9F0A, 0xFFFF453A, 0xFFBF5AF2, 0xFF64D2FF, 0xFFE5E5EA, 0xFFF2A93B};
-    static final String[] ACCENT_NAMES = {"Blau", "Grün", "Orange", "Rot", "Violett", "Türkis", "Silber", "Bernstein (Logo)"};
+    static final int[] ACCENTS = {0xFF4FA3FF, 0xFF34C759, 0xFFFF9F0A, 0xFFFF453A, 0xFFBF5AF2, 0xFF64D2FF, 0xFFE5E5EA, 0xFF4CC3E0};
+    static final String[] ACCENT_NAMES = {"Blau", "Grün", "Orange", "Rot", "Violett", "Türkis", "Silber", "Lumen-Türkis (Logo)"};
 
     static final int[] SCALES = {85, 100, 115, 130};
 
