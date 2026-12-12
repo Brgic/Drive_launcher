@@ -34,7 +34,7 @@ Musikanzeige). Falls die Head Unit diese Einstellung versteckt:
 adb shell cmd notification allow_listener ch.lumen.drive/ch.lumen.drive.MediaListener
 ```
 
-Als Startbildschirm festlegen: Einstellungen (Zahnrad) → „Als Startbildschirm festlegen“.
+Als Startbildschirm festlegen: Einstellungen (Tipp aufs Logo oben rechts) → „Als Startbildschirm festlegen“.
 
 ## Bauen
 

@@ -371,14 +371,6 @@ public final class MainActivity extends Activity implements Gps.Listener, Music.
             }
         });
         side.addView(all, sideLp(horizontal, size));
-        ImageView set = glyph(Icon.SETTINGS, size, Ui.card, Ui.text, 0.5f);
-        set.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                settings();
-            }
-        });
-        side.addView(set, sideLp(horizontal, size));
         return side;
     }
 
