@@ -584,6 +584,20 @@ public final class MainActivity extends Activity implements Gps.Listener, Music.
         wb.addView(weatherText);
         weatherBox = wb;
         row.addView(wb, chipLp());
+
+        // Lumen-Logo ganz rechts; Spalt in Akzentfarbe, Tipp öffnet die Einstellungen
+        Logo logo = new Logo(this);
+        logo.setContentDescription("Lumen Drive – Einstellungen");
+        logo.setClickable(true);
+        logo.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                settings();
+            }
+        });
+        LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(Ui.dp(40), Ui.dp(40));
+        llp.leftMargin = Ui.dp(16);
+        row.addView(logo, llp);
         return row;
     }
 
