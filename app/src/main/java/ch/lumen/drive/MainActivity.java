@@ -2137,9 +2137,10 @@ public final class MainActivity extends Activity implements Gps.Listener, Music.
         b.setText(text);
         b.setGravity(Gravity.CENTER);
         b.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 14);
-        b.setTextColor(Ui.night ? 0xFFFFFFFF : 0xFF111418);
-        b.setPadding(Ui.dp(12), Ui.dp(8), Ui.dp(12), Ui.dp(8));
-        b.setBackground(Ui.pressable(Ui.night ? 0x22FFFFFF : 0x14000000, 14));
+        b.setTextColor(Ui.onPrimaryC);
+        b.setTypeface(Ui.flex(600, 100));
+        b.setPadding(Ui.dp(14), Ui.dp(9), Ui.dp(14), Ui.dp(9));
+        b.setBackground(Ui.pressable(Ui.primaryC, 18));
         b.setAlpha(enabled ? 1f : 0.35f);
         b.setEnabled(enabled);
         b.setOnClickListener(new View.OnClickListener() {
@@ -2408,9 +2409,7 @@ public final class MainActivity extends Activity implements Gps.Listener, Music.
     // ================================================================= Helfer
 
     private AlertDialog.Builder dialog() {
-        return new AlertDialog.Builder(this, Ui.night
-                ? android.R.style.Theme_DeviceDefault_Dialog_Alert
-                : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert);
+        return new Dialogs(this);
     }
 
     private ImageView glyph(int type, int sizePx, int bg, int fg, float iconRatio) {
