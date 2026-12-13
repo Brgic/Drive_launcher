@@ -12,7 +12,7 @@ import android.graphics.drawable.Drawable;
 /** Schlichte, selbst gezeichnete Symbole (keine Emoji-Abhängigkeit vom Head-Unit-Font). */
 final class Icon extends Drawable {
     static final int PLAY = 0, PAUSE = 1, PREV = 2, NEXT = 3, APPS = 4, SETTINGS = 5, RADIO = 6,
-            LOCATE = 7, PLUS = 8, MINUS = 9, NAV = 10, MUSIC = 11, PHONE = 12, CAR = 13, BLUETOOTH = 14, CALL = 15, HOME = 16, PIN = 17;
+            LOCATE = 7, PLUS = 8, MINUS = 9, NAV = 10, MUSIC = 11, PHONE = 12, CAR = 13, BLUETOOTH = 14, CALL = 15, HOME = 16, PIN = 17, CHECK = 18;
 
     private final int type;
     private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -170,6 +170,13 @@ final class Icon extends Drawable {
                 p.close();
                 c.drawPath(p, fill);
                 break;
+            case CHECK:
+                stroke.setStrokeWidth(s * 0.11f);
+                p.moveTo(x0 + s * 0.22f, y0 + s * 0.52f);
+                p.lineTo(x0 + s * 0.42f, y0 + s * 0.72f);
+                p.lineTo(x0 + s * 0.8f, y0 + s * 0.3f);
+                c.drawPath(p, stroke);
+                break;
             case CAR:
                 r.set(x0 + s * 0.14f, y0 + s * 0.44f, x0 + s * 0.86f, y0 + s * 0.72f);
                 c.drawRoundRect(r, s * 0.08f, s * 0.08f, stroke);
@@ -182,6 +189,10 @@ final class Icon extends Drawable {
                 c.drawCircle(x0 + s * 0.7f, y0 + s * 0.8f, s * 0.07f, fill);
                 break;
         }
+    }
+
+    int type() {
+        return type;
     }
 
     @Override

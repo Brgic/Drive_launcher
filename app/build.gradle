@@ -10,8 +10,8 @@ android {
         applicationId 'ch.lumen.drive'
         minSdk 24
         targetSdk 30          // Head Unit läuft mit Android 11
-        versionCode 8
-        versionName '2.0'
+        versionCode 9
+        versionName '2.1'
     }
 
     // Fester Schlüssel: Updates lassen sich über die alte Version installieren.
@@ -37,6 +37,11 @@ android {
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_1_8
         targetCompatibility JavaVersion.VERSION_1_8
+    }
+
+    // Schrift unkomprimiert, damit Android sie direkt aus der APK laden kann
+    androidResources {
+        noCompress 'ttf'
     }
 
     lint {

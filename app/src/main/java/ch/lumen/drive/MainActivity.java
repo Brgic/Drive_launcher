@@ -73,8 +73,11 @@ public final class MainActivity extends Activity implements Gps.Listener, Music.
     private LinearLayout placesRow, haRow;
     private TextView tripDist, tripTime, sprintText;
     private TextView musicTitle, musicArtist, musicSource;
-    private ImageView musicArt, playBtn;
-    private ProgressLine musicProgress;
+    private Shapes.CookieImage musicArt;
+    private ImageView playBtn;
+    private GradientDrawable playShape;
+    private boolean playShown;
+    private Shapes.Wave musicProgress;
 
     private ImageView btBtn;
     private FrameLayout appsOverlay;
@@ -278,7 +281,7 @@ public final class MainActivity extends Activity implements Gps.Listener, Music.
             content.addView(sidebar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(84)));
         } else {
             dashLp.height = ViewGroup.LayoutParams.MATCH_PARENT;
-            LinearLayout.LayoutParams sideLp = new LinearLayout.LayoutParams(Ui.dp(88), ViewGroup.LayoutParams.MATCH_PARENT);
+            LinearLayout.LayoutParams sideLp = new LinearLayout.LayoutParams(Ui.dp(96), ViewGroup.LayoutParams.MATCH_PARENT);
             if (bar == Prefs.BAR_LEFT) {
                 content.addView(sidebar, sideLp);
                 content.addView(dash, dashLp);
@@ -301,48 +304,42 @@ public final class MainActivity extends Activity implements Gps.Listener, Music.
 
     // ----------------------------------------------------------------- Seitenleiste
 
+    /** Navigationsleiste: App-Symbole in Pillen mit Namen darunter, unten der grosse Knopf für alle Apps. */
     private View buildSidebar(boolean horizontal) {
         LinearLayout side = new LinearLayout(this);
         side.setOrientation(horizontal ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
-        side.setGravity(Gravity.CENTER);
-        int pad = Ui.dp(10);
-        side.setPadding(pad, pad, pad, pad);
+        side.setGravity(Gravity.CENTER_HORIZONTAL | (horizontal ? Gravity.CENTER_VERTICAL : Gravity.TOP));
+        side.setPadding(Ui.dp(8), Ui.dp(horizontal ? 8 : 22), Ui.dp(8), Ui.dp(horizontal ? 8 : 18));
 
         List<String> favs = favorites();
-        int size = Ui.dp(60);
         for (int i = 0; i < favs.size(); i++) {
             final int idx = i;
             final String pkg = favs.get(i);
-            ImageView iv = new ImageView(this);
-            iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
-            int ip = Ui.dp(10);
-            iv.setPadding(ip, ip, ip, ip);
-            iv.setBackground(Ui.pressable(Ui.card, 18));
             Drawable ic = apps.icon(pkg);
             if (ic != null) {
                 ic = ic.mutate();
                 ic.setColorFilter(iconFilter());
             }
-            iv.setImageDrawable(ic);
-            if (prefs.iconStyle() != Prefs.ICON_COLOR) iv.setImageAlpha(Ui.night ? 225 : 235);
-            iv.setContentDescription(apps.label(pkg));
-            iv.setOnClickListener(new View.OnClickListener() {
+            View item = railItem(ic, shortLabel(apps.label(pkg)), false);
+            item.setContentDescription(apps.label(pkg));
+            item.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
                     if (!apps.launch(pkg)) toast("App nicht gefunden");
                 }
             });
-            iv.setOnLongClickListener(new View.OnLongClickListener() {
+            item.setOnLongClickListener(new View.OnLongClickListener() {
                 @Override
                 public boolean onLongClick(View v) {
                     favoriteMenu(idx);
                     return true;
                 }
             });
-            side.addView(iv, sideLp(horizontal, size));
+            side.addView(item, railLp(horizontal));
         }
         if (favs.size() < MAX_FAVS) {
-            ImageView add = glyph(Icon.PLUS, size, Ui.withAlpha(Ui.card, 0x80), Ui.textFaint, 0.42f);
+            View add = railItem(new Icon(Icon.PLUS, Ui.textDim), null, true);
+            add.setContentDescription("App zur Leiste hinzufügen");
             add.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
@@ -357,21 +354,62 @@ public final class MainActivity extends Activity implements Gps.Listener, Music.
                     });
                 }
             });
-            side.addView(add, sideLp(horizontal, size));
+            side.addView(add, railLp(horizontal));
         }
 
         View spacer = new View(this);
         side.addView(spacer, horizontal ? new LinearLayout.LayoutParams(0, 1, 1f) : new LinearLayout.LayoutParams(1, 0, 1f));
 
-        ImageView all = glyph(Icon.APPS, size, Ui.card, Ui.text, 0.46f);
+        // grosser, eckig-runder Knopf (wie ein FAB) für alle Apps
+        int fab = Ui.dp(64);
+        ImageView all = new ImageView(this);
+        all.setImageDrawable(new Icon(Icon.APPS, Ui.onPrimaryC));
+        int fp = Ui.dp(19);
+        all.setPadding(fp, fp, fp, fp);
+        all.setBackground(Ui.pressable(Ui.primaryC, 20));
+        all.setClickable(true);
+        all.setContentDescription("Alle Apps");
         all.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 showApps(true);
             }
         });
-        side.addView(all, sideLp(horizontal, size));
+        side.addView(all, new LinearLayout.LayoutParams(fab, fab));
         return side;
+    }
+
+    /** Ein Eintrag der Leiste: Symbol in einer Pille, Name darunter (nur senkrecht). */
+    private View railItem(Drawable icon, String label, boolean outlined) {
+        LinearLayout l = new LinearLayout(this);
+        l.setOrientation(LinearLayout.VERTICAL);
+        l.setGravity(Gravity.CENTER_HORIZONTAL);
+        l.setClickable(true);
+        ImageView iv = new ImageView(this);
+        iv.setImageDrawable(icon);
+        iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        int ph = Ui.dp(7);
+        iv.setPadding(ph, ph, ph, ph);
+        GradientDrawable bg = Ui.round(outlined ? 0x00000000 : Ui.cardHi, 20);
+        if (outlined) bg.setStroke(Math.max(1, Ui.dp(1.2f)), Ui.withAlpha(Ui.textFaint, 0x90));
+        iv.setBackground(Ui.ripple(bg, 20));
+        iv.setDuplicateParentStateEnabled(true);
+        l.addView(iv, new LinearLayout.LayoutParams(Ui.dp(60), Ui.dp(40)));
+        if (label != null && prefs.bar() != Prefs.BAR_BOTTOM) {
+            TextView t = Ui.text(this, 11.5f, Ui.textDim, Ui.flex(550, 100));
+            t.setText(label);
+            t.setGravity(Gravity.CENTER);
+            t.setPadding(0, Ui.dp(4), 0, 0);
+            l.addView(t, new LinearLayout.LayoutParams(Ui.dp(76), -2));
+        }
+        return l;
+    }
+
+    private LinearLayout.LayoutParams railLp(boolean horizontal) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+        if (horizontal) lp.setMargins(Ui.dp(4), 0, Ui.dp(4), 0);
+        else lp.setMargins(0, 0, 0, Ui.dp(12));
+        return lp;
     }
 
     /**
@@ -392,7 +430,7 @@ public final class MainActivity extends Activity implements Gps.Listener, Music.
                 0, 0, 0, 1, 0});
         m.postConcat(contrast);
         if (style == Prefs.ICON_ACCENT) {
-            int a = Ui.accent;
+            int a = Ui.primary;
             float r = ((a >> 16) & 0xFF) / 255f, g = ((a >> 8) & 0xFF) / 255f, b = (a & 0xFF) / 255f;
             android.graphics.ColorMatrix tint = new android.graphics.ColorMatrix();
             tint.setScale(0.35f + 0.65f * r, 0.35f + 0.65f * g, 0.35f + 0.65f * b, 1f);
@@ -543,12 +581,13 @@ public final class MainActivity extends Activity implements Gps.Listener, Music.
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(Ui.dp(6), 0, Ui.dp(4), 0);
 
-        clock = Ui.text(this, 46, Ui.text, Ui.LIGHT);
+        clock = Ui.text(this, 46, Ui.text, Ui.flex(650, 125));
+        clock.setLetterSpacing(-0.02f);
         row.addView(clock);
         LinearLayout dcol = new LinearLayout(this);
         dcol.setOrientation(LinearLayout.VERTICAL);
         dcol.setPadding(Ui.dp(14), 0, 0, 0);
-        date = Ui.text(this, 15, Ui.textDim, Ui.REGULAR);
+        date = Ui.text(this, 16, Ui.textDim, Ui.flex(450, 100));
         dcol.addView(date);
         row.addView(dcol);
 
@@ -562,15 +601,16 @@ public final class MainActivity extends Activity implements Gps.Listener, Music.
 
         // Systemwerte
         LinearLayout vb = chip();
-        vitalsText = Ui.text(this, 14, Ui.textDim, Ui.MEDIUM);
+        vitalsText = Ui.text(this, 14.5f, Ui.textDim, Ui.flex(550, 100));
         vb.addView(vitalsText);
         vitalsBox = vb;
         row.addView(vb, chipLp());
 
         // Wetter
         LinearLayout wb = chip();
-        weatherTemp = Ui.text(this, 22, Ui.text, Ui.LIGHT);
-        weatherText = Ui.text(this, 14, Ui.textDim, Ui.REGULAR);
+        wb.setBackground(Ui.round(Ui.tertiaryC, 24));
+        weatherTemp = Ui.text(this, 23, Ui.onTertiaryC, Ui.flex(650, 115));
+        weatherText = Ui.text(this, 14.5f, Ui.onTertiaryC, Ui.flex(450, 100));
         weatherText.setPadding(Ui.dp(8), 0, 0, 0);
         wb.addView(weatherTemp);
         wb.addView(weatherText);
@@ -587,14 +627,14 @@ public final class MainActivity extends Activity implements Gps.Listener, Music.
                 settings();
             }
         });
-        LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(Ui.dp(40), Ui.dp(40));
-        llp.leftMargin = Ui.dp(16);
+        LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(Ui.dp(44), Ui.dp(44));
+        llp.leftMargin = Ui.dp(14);
         row.addView(logo, llp);
         return row;
     }
 
     private ImageView statusButton(int icon, final String role) {
-        ImageView b = glyph(icon, Ui.dp(48), Ui.card, Ui.text, icon == Icon.BLUETOOTH ? 0.5f : 0.46f);
+        ImageView b = glyph(icon, Ui.dp(48), Ui.cardHi, Ui.text, icon == Icon.BLUETOOTH ? 0.5f : 0.46f);
         b.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -644,15 +684,16 @@ public final class MainActivity extends Activity implements Gps.Listener, Music.
             on = a != null && a.isEnabled();
         } catch (Throwable ignored) {
         }
-        btBtn.setImageDrawable(new Icon(Icon.BLUETOOTH, on ? Ui.accent : Ui.textFaint));
+        btBtn.setImageDrawable(new Icon(Icon.BLUETOOTH, on ? Ui.onPrimaryC : Ui.textDim));
+        btBtn.setBackground(Ui.pressable(on ? Ui.primaryC : Ui.cardHi, 24));
     }
 
     private LinearLayout chip() {
         LinearLayout l = new LinearLayout(this);
         l.setOrientation(LinearLayout.HORIZONTAL);
         l.setGravity(Gravity.CENTER_VERTICAL);
-        l.setPadding(Ui.dp(16), 0, Ui.dp(16), 0);
-        l.setBackground(Ui.round(Ui.card, 24));
+        l.setPadding(Ui.dp(18), 0, Ui.dp(18), 0);
+        l.setBackground(Ui.round(Ui.cardHi, 24));
         return l;
     }
 
@@ -666,40 +707,49 @@ public final class MainActivity extends Activity implements Gps.Listener, Music.
 
     private View buildCockpitCard() {
         LinearLayout card = new LinearLayout(this);
-        card.setOrientation(LinearLayout.VERTICAL);
+        card.setOrientation(LinearLayout.HORIZONTAL);
+        card.setGravity(Gravity.CENTER_VERTICAL);
         card.setBackground(Ui.cardBg());
-        int p = Ui.dp(16);
-        card.setPadding(p, Ui.dp(10), p, Ui.dp(10));
+        card.setPadding(Ui.dp(8), Ui.dp(8), Ui.dp(20), Ui.dp(8));
 
-        // Tacho + Kompass
-        LinearLayout top = new LinearLayout(this);
-        top.setOrientation(LinearLayout.HORIZONTAL);
-        top.setGravity(Gravity.CENTER_VERTICAL);
-        card.addView(top, new LinearLayout.LayoutParams(-1, 0, 1f));
         gauge = new Gauge(this);
         gauge.setMax(prefs.gaugeMax());
-        top.addView(gauge, new LinearLayout.LayoutParams(0, -1, 1.35f));
+        card.addView(gauge, new LinearLayout.LayoutParams(0, -1, 1.3f));
 
         LinearLayout side = new LinearLayout(this);
         side.setOrientation(LinearLayout.VERTICAL);
         side.setGravity(Gravity.CENTER);
-        top.addView(side, new LinearLayout.LayoutParams(0, -1, 0.65f));
+        card.addView(side, new LinearLayout.LayoutParams(0, -1, 0.7f));
         compass = new Gauge.Compass(this);
-        side.addView(compass, new LinearLayout.LayoutParams(-1, 0, 1f));
-        headingText = Ui.text(this, 15, Ui.text, Ui.MEDIUM);
-        headingText.setGravity(Gravity.CENTER);
-        headingText.setPadding(0, Ui.dp(6), 0, Ui.dp(2));
-        side.addView(headingText, new LinearLayout.LayoutParams(-1, -2));
-        altitudeText = Ui.text(this, 14, Ui.textDim, Ui.REGULAR);
-        altitudeText.setGravity(Gravity.CENTER);
-        side.addView(altitudeText, new LinearLayout.LayoutParams(-1, -2));
+        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(-1, 0, 1f);
+        clp.setMargins(Ui.dp(8), Ui.dp(10), Ui.dp(8), Ui.dp(10));
+        side.addView(compass, clp);
 
+        LinearLayout chips = new LinearLayout(this);
+        chips.setOrientation(LinearLayout.HORIZONTAL);
+        chips.setGravity(Gravity.CENTER);
+        altitudeText = infoChip(Ui.cardHi, Ui.textDim);
+        headingText = infoChip(Ui.cardHi, Ui.textDim);
+        chips.addView(altitudeText);
+        LinearLayout.LayoutParams hl = new LinearLayout.LayoutParams(-2, -2);
+        hl.leftMargin = Ui.dp(8);
+        chips.addView(headingText, hl);
+        LinearLayout.LayoutParams chl = new LinearLayout.LayoutParams(-1, -2);
+        chl.bottomMargin = Ui.dp(8);
+        side.addView(chips, chl);
         return card;
+    }
+
+    private TextView infoChip(int bg, int fg) {
+        TextView t = Ui.text(this, 14, fg, Ui.flex(550, 100));
+        t.setPadding(Ui.dp(14), Ui.dp(8), Ui.dp(14), Ui.dp(8));
+        t.setBackground(Ui.round(bg, 16));
+        return t;
     }
 
     private TextView sectionLabel(String s) {
         TextView t = Ui.label(this, s);
-        t.setPadding(Ui.dp(2), Ui.dp(10), 0, Ui.dp(8));
+        t.setPadding(Ui.dp(6), Ui.dp(10), 0, Ui.dp(8));
         return t;
     }
 
@@ -710,29 +760,52 @@ public final class MainActivity extends Activity implements Gps.Listener, Music.
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         sv.addView(row);
-        parent.addView(sv, new LinearLayout.LayoutParams(-1, Ui.dp(52)));
+        parent.addView(sv, new LinearLayout.LayoutParams(-1, Ui.dp(56)));
         return row;
     }
 
-    private LinearLayout bigChip(int icon, int iconColor, String text, boolean faint) {
+    /**
+     * Knopf einer verbundenen Knopfgruppe: aussen voll gerundet, innen fast eckig.
+     * pos: 0 = einzeln, 1 = erster, 2 = mittlerer, 3 = letzter. Die Form liegt im Tag (fürs Morphing).
+     */
+    private LinearLayout groupBtn(int icon, String text, int bg, int fg, int pos) {
         LinearLayout l = new LinearLayout(this);
         l.setOrientation(LinearLayout.HORIZONTAL);
-        l.setGravity(Gravity.CENTER_VERTICAL);
-        l.setPadding(Ui.dp(14), 0, Ui.dp(18), 0);
-        l.setBackground(Ui.pressable(faint ? Ui.withAlpha(Ui.cardHi, 0x90) : Ui.cardHi, 18));
+        l.setGravity(Gravity.CENTER);
+        boolean iconOnly = text == null;
+        l.setPadding(Ui.dp(iconOnly ? 20 : 18), 0, Ui.dp(iconOnly ? 20 : 22), 0);
+        float o = 28, i = 8;
+        GradientDrawable shape;
+        switch (pos) {
+            case 1: shape = Ui.corners(bg, o, i, i, o); break;
+            case 2: shape = Ui.corners(bg, i, i, i, i); break;
+            case 3: shape = Ui.corners(bg, i, o, o, i); break;
+            default: shape = Ui.corners(bg, o, o, o, o);
+        }
+        l.setBackground(Ui.ripple(shape, 28));
+        l.setTag(shape);
+        l.setClickable(true);
         ImageView iv = new ImageView(this);
-        iv.setImageDrawable(new Icon(icon, iconColor));
+        iv.setImageDrawable(new Icon(icon, fg));
         l.addView(iv, new LinearLayout.LayoutParams(Ui.dp(22), Ui.dp(22)));
-        TextView t = Ui.text(this, 16, faint ? Ui.textDim : Ui.text, Ui.MEDIUM);
-        t.setText(text);
-        t.setPadding(Ui.dp(10), 0, 0, 0);
-        l.addView(t);
+        if (!iconOnly) {
+            TextView t = Ui.text(this, 16.5f, fg, Ui.flex(620, 100));
+            t.setText(text);
+            t.setPadding(Ui.dp(10), 0, 0, 0);
+            l.addView(t);
+        }
         return l;
+    }
+
+    private static int groupPos(int i, int n) {
+        if (n == 1) return 0;
+        if (i == 0) return 1;
+        return i == n - 1 ? 3 : 2;
     }
 
     private void addChip(LinearLayout row, View chip) {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -1);
-        lp.rightMargin = Ui.dp(8);
+        lp.rightMargin = Ui.dp(row == placesRow ? 3 : 8);
         row.addView(chip, lp);
     }
 
@@ -742,12 +815,16 @@ public final class MainActivity extends Activity implements Gps.Listener, Music.
         if (placesRow == null) return;
         placesRow.removeAllViews();
         final List<Places.Place> list = places.load();
+        boolean canAdd = list.size() < Places.MAX;
+        int n = list.size() + (canAdd ? 1 : 0);
         for (int i = 0; i < list.size(); i++) {
             final int idx = i;
             final Places.Place pl = list.get(i);
             String low = pl.name.toLowerCase(Locale.ROOT);
             boolean home = low.contains("hause") || low.contains("home") || low.contains("heim");
-            LinearLayout chip = bigChip(home ? Icon.HOME : Icon.PIN, Ui.accent, pl.name, false);
+            boolean first = i == 0;
+            LinearLayout chip = groupBtn(home ? Icon.HOME : Icon.PIN, pl.name,
+                    first ? Ui.primary : Ui.cardHi, first ? Ui.onPrimary : Ui.text, groupPos(i, n));
             chip.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
@@ -768,8 +845,10 @@ public final class MainActivity extends Activity implements Gps.Listener, Music.
             });
             addChip(placesRow, chip);
         }
-        if (list.size() < Places.MAX) {
-            LinearLayout add = bigChip(Icon.PLUS, Ui.textDim, list.isEmpty() ? "Ziel hinzufügen" : "Ziel", true);
+        if (canAdd) {
+            LinearLayout add = groupBtn(Icon.PLUS, list.isEmpty() ? "Ziel hinzufügen" : null, Ui.cardHi, Ui.text,
+                    groupPos(n - 1, n));
+            add.setContentDescription("Ziel hinzufügen");
             add.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
@@ -936,7 +1015,7 @@ public final class MainActivity extends Activity implements Gps.Listener, Music.
         if (haRow == null) return;
         haRow.removeAllViews();
         if (!ha.configured()) {
-            LinearLayout c = bigChip(Icon.HOME, Ui.textDim, "Home Assistant verbinden", true);
+            LinearLayout c = groupBtn(Icon.HOME, "Home Assistant verbinden", Ui.cardHi, Ui.text, 0);
             c.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
@@ -950,7 +1029,7 @@ public final class MainActivity extends Activity implements Gps.Listener, Music.
         for (int i = 0; i < list.size(); i++) {
             final int idx = i;
             final Ha.Btn b = list.get(i);
-            final LinearLayout chip = bigChip(Icon.HOME, Ui.accent, b.name, false);
+            final LinearLayout chip = groupBtn(Icon.HOME, b.name, Ui.cardHi, Ui.text, 0);
             chip.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
@@ -967,7 +1046,8 @@ public final class MainActivity extends Activity implements Gps.Listener, Music.
             addChip(haRow, chip);
         }
         if (list.size() < Ha.MAX) {
-            LinearLayout add = bigChip(Icon.PLUS, Ui.textDim, list.isEmpty() ? "Knopf hinzufügen" : "Knopf", true);
+            LinearLayout add = groupBtn(Icon.PLUS, list.isEmpty() ? "Knopf hinzufügen" : null, Ui.cardHi, Ui.textDim, 0);
+            add.setContentDescription("Knopf hinzufügen");
             add.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
@@ -978,21 +1058,38 @@ public final class MainActivity extends Activity implements Gps.Listener, Music.
         }
     }
 
-    private void pressHa(final View chip, final Ha.Btn b) {
-        chip.setAlpha(0.5f);
+    /** Drücken: Knopf federt von der Pille zum abgerundeten Quadrat und färbt sich (Expressive-Morphing). */
+    private void pressHa(final LinearLayout chip, final Ha.Btn b) {
+        final GradientDrawable shape = (GradientDrawable) chip.getTag();
+        shape.setColor(Ui.primaryC);
+        tintChip(chip, Ui.onPrimaryC);
+        Shapes.morph(shape, chip, 28, 14);
         new Thread(new Runnable() {
             @Override
             public void run() {
                 final boolean ok = ha.press(b);
-                main.post(new Runnable() {
+                main.postDelayed(new Runnable() {
                     @Override
                     public void run() {
-                        chip.setAlpha(1f);
-                        toast(ok ? b.name + " ausgelöst" : "Home Assistant nicht erreichbar");
+                        shape.setColor(Ui.cardHi);
+                        tintChip(chip, Ui.text);
+                        Shapes.morph(shape, chip, 14, 28);
+                        if (!ok) toast("Home Assistant nicht erreichbar");
                     }
-                });
+                }, ok ? 1400 : 200);
             }
         }, "ha-press").start();
+    }
+
+    private void tintChip(LinearLayout chip, int color) {
+        for (int i = 0; i < chip.getChildCount(); i++) {
+            View v = chip.getChildAt(i);
+            if (v instanceof TextView) ((TextView) v).setTextColor(color);
+            else if (v instanceof ImageView) {
+                android.graphics.drawable.Drawable d = ((ImageView) v).getDrawable();
+                if (d instanceof Icon) ((ImageView) v).setImageDrawable(new Icon(((Icon) d).type(), color));
+            }
+        }
     }
 
     private void haMenu(final int idx) {
@@ -1197,23 +1294,25 @@ public final class MainActivity extends Activity implements Gps.Listener, Music.
         }).setNegativeButton("Nein", null).show();
     }
 
+    /** Musik in der Tertiärfarbe: Cover in Keks-Form, Wellen-Fortschritt, verbundene Wiedergabe-Gruppe. */
     private View buildMusicCard() {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackground(Ui.cardBg());
-        int p = Ui.dp(16);
-        card.setPadding(p, Ui.dp(14), p, Ui.dp(14));
+        card.setBackground(Ui.round(Ui.tertiaryC, 34));
+        int p = Ui.dp(20);
+        card.setPadding(p, Ui.dp(16), p, Ui.dp(18));
 
         // Kopfzeile: Quelle + Radio/CarPlay
         LinearLayout head = new LinearLayout(this);
         head.setOrientation(LinearLayout.HORIZONTAL);
         head.setGravity(Gravity.CENTER_VERTICAL);
-        musicSource = Ui.label(this, "Musik");
+        musicSource = Ui.text(this, 14, Ui.withAlpha(Ui.onTertiaryC, 0xCC), Ui.flex(600, 100));
+        musicSource.setText("Musik");
         head.addView(musicSource, new LinearLayout.LayoutParams(0, -2, 1f));
         head.addView(smallChip(Icon.RADIO, "Radio", Apps.ROLE_RADIO));
         String car = apps.forRole(prefs, Apps.ROLE_CAR);
         if (car != null) {
-            View cc = smallChip(Icon.PHONE, shortLabel(apps.label(car)), Apps.ROLE_CAR);
+            View cc = smallChip(Icon.CAR, shortLabel(apps.label(car)), Apps.ROLE_CAR);
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
             lp.leftMargin = Ui.dp(8);
             head.addView(cc, lp);
@@ -1224,24 +1323,21 @@ public final class MainActivity extends Activity implements Gps.Listener, Music.
         LinearLayout mid = new LinearLayout(this);
         mid.setOrientation(LinearLayout.HORIZONTAL);
         mid.setGravity(Gravity.CENTER_VERTICAL);
-        LinearLayout.LayoutParams midLp = new LinearLayout.LayoutParams(-1, 0, 1f);
-        card.addView(mid, midLp);
-        musicArt = new ImageView(this);
-        musicArt.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        musicArt.setBackground(Ui.round(Ui.cardHi, 14));
-        musicArt.setClipToOutline(true);
-        int art = Ui.dp(84);
+        card.addView(mid, new LinearLayout.LayoutParams(-1, 0, 1f));
+        musicArt = new Shapes.CookieImage(this, 9);
+        musicArt.setColor(Ui.tertiary);
+        int art = Ui.dp(104);
         mid.addView(musicArt, new LinearLayout.LayoutParams(art, art));
         LinearLayout tcol = new LinearLayout(this);
         tcol.setOrientation(LinearLayout.VERTICAL);
-        tcol.setPadding(Ui.dp(14), 0, 0, 0);
-        musicTitle = Ui.text(this, 20, Ui.text, Ui.MEDIUM);
-        musicArtist = Ui.text(this, 15, Ui.textDim, Ui.REGULAR);
+        tcol.setPadding(Ui.dp(16), 0, 0, 0);
+        musicTitle = Ui.text(this, 22, Ui.onTertiaryC, Ui.flex(700, 112));
+        musicArtist = Ui.text(this, 16, Ui.withAlpha(Ui.onTertiaryC, 0xBB), Ui.flex(450, 100));
         musicArtist.setPadding(0, Ui.dp(6), 0, 0);
         tcol.addView(musicTitle);
         tcol.addView(musicArtist);
         mid.addView(tcol, new LinearLayout.LayoutParams(0, -2, 1f));
-        View.OnClickListener openMusic = new View.OnClickListener() {
+        mid.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 if (!music.hasAccess()) {
@@ -1251,23 +1347,24 @@ public final class MainActivity extends Activity implements Gps.Listener, Music.
                 String pkg = music.pkg != null ? music.pkg : apps.forRole(prefs, Apps.ROLE_MUSIC);
                 if (!apps.launch(pkg)) pickRole(Apps.ROLE_MUSIC);
             }
-        };
-        mid.setOnClickListener(openMusic);
+        });
 
-        musicProgress = new ProgressLine(this);
-        LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(-1, Ui.dp(4));
-        plp.bottomMargin = Ui.dp(10);
+        musicProgress = new Shapes.Wave(this);
+        musicProgress.setColors(Ui.tertiary, Ui.withAlpha(Ui.onTertiaryC, 0x40));
+        LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(-1, Ui.dp(12));
+        plp.setMargins(0, Ui.dp(6), 0, Ui.dp(12));
         card.addView(musicProgress, plp);
 
-        // Steuerung
+        // Wiedergabe: verbundene Gruppe, Play gross in der Mitte (Form wechselt mit dem Zustand)
         LinearLayout ctl = new LinearLayout(this);
         ctl.setOrientation(LinearLayout.HORIZONTAL);
         ctl.setGravity(Gravity.CENTER);
-        int s = Ui.dp(50);
-        ImageView prev = glyph(Icon.PREV, s, Ui.cardHi, Ui.text, 0.5f);
-        playBtn = glyph(Icon.PLAY, Ui.dp(58), Ui.night ? 0xFFFFFFFF : 0xFF111418,
-                Ui.night ? 0xFF000000 : 0xFFFFFFFF, 0.46f);
-        ImageView next = glyph(Icon.NEXT, s, Ui.cardHi, Ui.text, 0.5f);
+        int side = Ui.withAlpha(Ui.onTertiaryC, 0x24);
+        ImageView prev = ctlBtn(Icon.PREV, Ui.corners(side, 30, 10, 10, 30), Ui.onTertiaryC);
+        ImageView next = ctlBtn(Icon.NEXT, Ui.corners(side, 10, 30, 30, 10), Ui.onTertiaryC);
+        playShape = Ui.round(Ui.tertiary, 34);
+        playShown = false;
+        playBtn = ctlBtn(Icon.PLAY, playShape, Ui.onTertiary);
         prev.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -1286,14 +1383,25 @@ public final class MainActivity extends Activity implements Gps.Listener, Music.
                 music.next();
             }
         });
-        LinearLayout.LayoutParams a = new LinearLayout.LayoutParams(s, s);
-        LinearLayout.LayoutParams b = new LinearLayout.LayoutParams(Ui.dp(58), Ui.dp(58));
-        b.setMargins(Ui.dp(22), 0, Ui.dp(22), 0);
+        LinearLayout.LayoutParams a = new LinearLayout.LayoutParams(Ui.dp(68), Ui.dp(60));
+        LinearLayout.LayoutParams b = new LinearLayout.LayoutParams(Ui.dp(100), Ui.dp(68));
+        b.setMargins(Ui.dp(4), 0, Ui.dp(4), 0);
         ctl.addView(prev, a);
         ctl.addView(playBtn, b);
-        ctl.addView(next, new LinearLayout.LayoutParams(s, s));
+        ctl.addView(next, new LinearLayout.LayoutParams(Ui.dp(68), Ui.dp(60)));
         card.addView(ctl);
         return card;
+    }
+
+    private ImageView ctlBtn(int icon, GradientDrawable shape, int fg) {
+        ImageView iv = new ImageView(this);
+        iv.setImageDrawable(new Icon(icon, fg));
+        iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        int pv = Ui.dp(19);
+        iv.setPadding(0, pv, 0, pv);
+        iv.setBackground(Ui.ripple(shape, 30));
+        iv.setClickable(true);
+        return iv;
     }
 
     private static String shortLabel(String s) {
@@ -1304,12 +1412,14 @@ public final class MainActivity extends Activity implements Gps.Listener, Music.
         LinearLayout l = new LinearLayout(this);
         l.setOrientation(LinearLayout.HORIZONTAL);
         l.setGravity(Gravity.CENTER_VERTICAL);
-        l.setPadding(Ui.dp(10), Ui.dp(6), Ui.dp(12), Ui.dp(6));
-        l.setBackground(Ui.pressable(Ui.cardHi, 16));
+        l.setPadding(Ui.dp(10), Ui.dp(7), Ui.dp(14), Ui.dp(7));
+        GradientDrawable sb = Ui.round(0x00000000, 18);
+        sb.setStroke(Math.max(1, Ui.dp(1)), Ui.withAlpha(Ui.onTertiaryC, 0x80));
+        l.setBackground(Ui.ripple(sb, 18));
         ImageView iv = new ImageView(this);
-        iv.setImageDrawable(new Icon(icon, Ui.accent));
+        iv.setImageDrawable(new Icon(icon, Ui.onTertiaryC));
         l.addView(iv, new LinearLayout.LayoutParams(Ui.dp(18), Ui.dp(18)));
-        TextView t = Ui.text(this, 13, Ui.text, Ui.MEDIUM);
+        TextView t = Ui.text(this, 13.5f, Ui.onTertiaryC, Ui.flex(550, 100));
         t.setText(text);
         t.setPadding(Ui.dp(6), 0, 0, 0);
         l.addView(t);
@@ -1333,27 +1443,33 @@ public final class MainActivity extends Activity implements Gps.Listener, Music.
     private View buildTripCard() {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackground(Ui.pressable(Ui.card, 22));
-        int p = Ui.dp(16);
-        card.setPadding(p, Ui.dp(14), p, Ui.dp(14));
-        card.addView(Ui.label(this, "Trip"));
+        card.setBackground(Ui.pressable(Ui.card, 30));
+        int p = Ui.dp(20);
+        card.setPadding(p, Ui.dp(16), p, Ui.dp(16));
+        TextView lab = Ui.label(this, "Trip");
+        card.addView(lab);
 
         LinearLayout mid = new LinearLayout(this);
         mid.setOrientation(LinearLayout.HORIZONTAL);
-        mid.setGravity(Gravity.BOTTOM | Gravity.START);
+        mid.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
         card.addView(mid, new LinearLayout.LayoutParams(-1, 0, 1f));
-        tripDist = Ui.text(this, 46, Ui.text, Ui.LIGHT);
+        tripDist = Ui.text(this, 52, Ui.text, Ui.flex(700, 130));
+        tripDist.setLetterSpacing(-0.02f);
         mid.addView(tripDist);
-        TextView unit = Ui.text(this, 15, Ui.textDim, Ui.MEDIUM);
+        TextView unit = Ui.text(this, 17, Ui.textDim, Ui.flex(550, 100));
         unit.setText("km");
-        unit.setPadding(Ui.dp(6), 0, 0, Ui.dp(6));
+        unit.setPadding(Ui.dp(8), Ui.dp(12), 0, 0);
         mid.addView(unit);
 
-        tripTime = Ui.text(this, 15, Ui.text, Ui.MEDIUM);
-        tripTime.setPadding(0, Ui.dp(8), 0, Ui.dp(4));
-        sprintText = Ui.text(this, 14, Ui.textDim, Ui.REGULAR);
-        card.addView(tripTime);
-        card.addView(sprintText);
+        LinearLayout chips = new LinearLayout(this);
+        chips.setOrientation(LinearLayout.HORIZONTAL);
+        tripTime = infoChip(Ui.cardHi, Ui.textDim);
+        sprintText = infoChip(Ui.primaryC, Ui.onPrimaryC);
+        chips.addView(tripTime);
+        LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(-2, -2);
+        sl.leftMargin = Ui.dp(8);
+        chips.addView(sprintText, sl);
+        card.addView(chips);
         card.setOnLongClickListener(new View.OnLongClickListener() {
             @Override
             public boolean onLongClick(View v) {
@@ -1417,7 +1533,7 @@ public final class MainActivity extends Activity implements Gps.Listener, Music.
         TextView close = Ui.text(this, 14, Ui.text, Ui.MEDIUM);
         close.setText("Schliessen");
         close.setPadding(Ui.dp(16), Ui.dp(10), Ui.dp(16), Ui.dp(10));
-        close.setBackground(Ui.pressable(Ui.card, 20));
+        close.setBackground(Ui.pressable(Ui.cardHi, 20));
         close.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -1464,7 +1580,8 @@ public final class MainActivity extends Activity implements Gps.Listener, Music.
     private void styleSysChip() {
         boolean on = prefs.showSystemApps();
         appsSysChip.setText(on ? "Systemapps: an" : "Systemapps: aus");
-        appsSysChip.setBackground(Ui.pressable(on ? Ui.withAlpha(Ui.accent, 0x55) : Ui.card, 20));
+        appsSysChip.setBackground(Ui.pressable(on ? Ui.primaryC : Ui.cardHi, 20));
+        appsSysChip.setTextColor(on ? Ui.onPrimaryC : Ui.text);
     }
 
     private void showApps(boolean show) {
@@ -1614,7 +1731,7 @@ public final class MainActivity extends Activity implements Gps.Listener, Music.
                 t = (TextView) tag[1];
             }
             if (a == null) {
-                iv.setImageDrawable(new Icon(Icon.SETTINGS, Ui.accent));
+                iv.setImageDrawable(new Icon(Icon.SETTINGS, Ui.primary));
                 t.setText("Automatisch wählen");
                 t.setTextColor(Ui.text);
             } else {
@@ -1642,8 +1759,7 @@ public final class MainActivity extends Activity implements Gps.Listener, Music.
         boolean fix = g.hasFix();
         gauge.setSpeed(g.speedKmh, fix);
         compass.setBearing(fix ? g.bearing : Float.NaN);
-        if (fix && !Float.isNaN(g.bearing)) headingText.setText("Richtung " + Gps.compass(g.bearing));
-        else headingText.setText(fix ? "Im Stand" : (hasLocation() ? "Suche GPS …" : "Standort nicht erlaubt"));
+        headingText.setText(fix ? "GPS fix" : (hasLocation() ? "Suche GPS …" : "Kein Standort"));
         altitudeText.setText(Double.isNaN(g.altitude) ? "Höhe –" : Math.round(g.altitude) + " m ü. M.");
         updateTrip();
     }
@@ -1653,32 +1769,30 @@ public final class MainActivity extends Activity implements Gps.Listener, Music.
         double km = gps.tripMeters / 1000.0;
         tripDist.setText(km < 100 ? String.format(Locale.US, "%.1f", km) : String.valueOf(Math.round(km)));
         long s = gps.tripMillis / 1000;
-        tripTime.setText(String.format(Locale.US, "%d:%02d:%02d Fahrzeit", s / 3600, (s / 60) % 60, s % 60));
+        tripTime.setText(String.format(Locale.US, "Fahrzeit %d:%02d", s / 3600, (s / 60) % 60));
         float run = gps.sprintRunning();
         String sp;
-        if (run >= 0) sp = String.format(Locale.US, "0–100  läuft %.1f s", run);
-        else if (gps.sprintLast > 0) sp = String.format(Locale.US, "0–100  %.1f s", gps.sprintLast);
-        else sp = "0–100  bereit ab Stillstand";
+        if (run >= 0) sp = String.format(Locale.US, "0–100 läuft %.1f s", run);
+        else if (gps.sprintLast > 0) sp = String.format(Locale.US, "0–100 %.1f s", gps.sprintLast);
+        else sp = "0–100 bereit";
         if (gps.sprintBest > 0 && run < 0) sp += String.format(Locale.US, " · Best %.1f", gps.sprintBest);
         sprintText.setText(sp);
-        sprintText.setTextColor(run >= 0 ? Ui.accent : Ui.textDim);
     }
 
     @Override
     public void onMusic(Music m) {
         if (musicTitle == null) return;
         if (!m.hasAccess()) {
-            musicSource.setText("MUSIK");
+            musicSource.setText("Musik");
             musicTitle.setText("Musikanzeige freischalten");
             musicArtist.setText("Antippen – Tasten funktionieren schon");
-            musicArt.setImageDrawable(new Icon(Icon.MUSIC, Ui.textFaint));
-            musicArt.setPadding(Ui.dp(22), Ui.dp(22), Ui.dp(22), Ui.dp(22));
-            playBtn.setImageDrawable(new Icon(Icon.PLAY, Ui.night ? 0xFF000000 : 0xFFFFFFFF));
-            musicProgress.set(-1);
+            musicArt.setIcon(new Icon(Icon.MUSIC, Ui.onTertiary));
+            setPlaying(false);
+            musicProgress.set(-1, false);
             return;
         }
         String src = m.pkg != null ? apps.label(m.pkg) : null;
-        musicSource.setText(("Musik" + (src != null ? "  ·  " + src : "")).toUpperCase());
+        musicSource.setText("Musik" + (src != null ? " · " + src : ""));
         if (m.hasSession() && (m.title != null || m.artist != null)) {
             musicTitle.setText(m.title != null ? m.title : "Unbekannter Titel");
             musicArtist.setText(m.artist != null ? m.artist : "");
@@ -1688,22 +1802,28 @@ public final class MainActivity extends Activity implements Gps.Listener, Music.
             musicArtist.setText(def != null ? "Antippen öffnet " + apps.label(def) : "Antippen, um eine Musik-App zu wählen");
         }
         if (m.art != null) {
-            musicArt.setPadding(0, 0, 0, 0);
-            musicArt.setImageBitmap(m.art);
+            musicArt.setBitmap(m.art);
         } else {
-            Drawable ic = m.pkg != null ? apps.icon(m.pkg) : null;
-            int ip = Ui.dp(ic != null ? 16 : 22);
-            musicArt.setPadding(ip, ip, ip, ip);
-            musicArt.setImageDrawable(ic != null ? ic : new Icon(Icon.MUSIC, Ui.textFaint));
+            musicArt.setIcon(new Icon(Icon.MUSIC, Ui.onTertiary));
         }
-        playBtn.setImageDrawable(new Icon(m.playing ? Icon.PAUSE : Icon.PLAY, Ui.night ? 0xFF000000 : 0xFFFFFFFF));
+        setPlaying(m.playing);
         updateMusicProgress();
+    }
+
+    /** Play rund (Pille), Pause eckiger – die Form federt beim Wechsel. */
+    private void setPlaying(boolean playing) {
+        if (playBtn == null) return;
+        playBtn.setImageDrawable(new Icon(playing ? Icon.PAUSE : Icon.PLAY, Ui.onTertiary));
+        if (playing != playShown) {
+            Shapes.morph(playShape, playBtn, playing ? 34 : 18, playing ? 18 : 34);
+            playShown = playing;
+        }
     }
 
     private void updateMusicProgress() {
         if (musicProgress == null) return;
         long pos = music.position();
-        musicProgress.set(music.duration > 0 && pos >= 0 ? (float) pos / music.duration : -1);
+        musicProgress.set(music.duration > 0 && pos >= 0 ? (float) pos / music.duration : -1, music.playing);
     }
 
     private void sampleVitals() {
@@ -1782,7 +1902,7 @@ public final class MainActivity extends Activity implements Gps.Listener, Music.
         final boolean hasOldTiles = oldTiles().exists();
         List<String> items = new ArrayList<>(java.util.Arrays.asList(
                 "Design: " + Prefs.THEME_NAMES[prefs.theme()],
-                "Akzentfarbe: " + Prefs.ACCENT_NAMES[prefs.accentIndex()],
+                "Akzentfarbe: " + prefs.accentName() + " …",
                 "Kacheln bearbeiten …",
                 "Leiste: " + Prefs.BAR_NAMES[prefs.bar()],
                 "Symbole in der Leiste: " + Prefs.ICON_NAMES[prefs.iconStyle()],
@@ -1811,8 +1931,8 @@ public final class MainActivity extends Activity implements Gps.Listener, Music.
                         nightNow = computeNight();
                         break;
                     case 1:
-                        prefs.accentIndex((prefs.accentIndex() + 1) % Prefs.ACCENTS.length);
-                        break;
+                        accentPicker();
+                        return;
                     case 2:
                         editTiles();
                         return;
@@ -2034,6 +2154,92 @@ public final class MainActivity extends Activity implements Gps.Listener, Music.
         return b;
     }
 
+    // ----------------------------------------------------------------- Akzentfarbe
+
+    /**
+     * Farbwahl: 18 Vorschläge als Kreise, die gewählte Farbe als Keks-Form mit Haken,
+     * dazu eigene Farbe per Hex-Code. Jede Wahl wirkt sofort im Hintergrund.
+     */
+    private void accentPicker() {
+        final LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(Ui.dp(20), Ui.dp(6), Ui.dp(20), Ui.dp(4));
+        final Runnable[] render = new Runnable[1];
+        render[0] = new Runnable() {
+            @Override
+            public void run() {
+                box.removeAllViews();
+                TextView name = new TextView(MainActivity.this);
+                name.setText(prefs.accentName());
+                name.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 16);
+                name.setPadding(0, 0, 0, Ui.dp(10));
+                box.addView(name);
+                android.widget.GridLayout grid = new android.widget.GridLayout(MainActivity.this);
+                grid.setColumnCount(6);
+                int cur = prefs.accent();
+                int sz = Math.round(52 * Ui.density);
+                for (int i = 0; i < Prefs.ACCENTS.length; i++) {
+                    final int col = Prefs.ACCENTS[i];
+                    View sw;
+                    if (col == cur) {
+                        Shapes.CookieImage ci = new Shapes.CookieImage(MainActivity.this, 9);
+                        ci.setColor(col);
+                        ci.setIcon(new Icon(Icon.CHECK, Ui.lch(col)[0] > 60 ? 0xFF1A1C1E : 0xFFFFFFFF));
+                        sw = ci;
+                    } else {
+                        sw = new View(MainActivity.this);
+                        GradientDrawable g = new GradientDrawable();
+                        g.setShape(GradientDrawable.OVAL);
+                        g.setColor(col);
+                        sw.setBackground(g);
+                    }
+                    sw.setContentDescription(Prefs.ACCENT_NAMES[i]);
+                    sw.setClickable(true);
+                    sw.setOnClickListener(new View.OnClickListener() {
+                        @Override
+                        public void onClick(View v) {
+                            prefs.accent(col);
+                            rebuild();
+                            render[0].run();
+                        }
+                    });
+                    android.widget.GridLayout.LayoutParams lp = new android.widget.GridLayout.LayoutParams();
+                    lp.width = sz;
+                    lp.height = sz;
+                    int m = Math.round(5 * Ui.density);
+                    lp.setMargins(m, m, m, m);
+                    grid.addView(sw, lp);
+                }
+                box.addView(grid);
+            }
+        };
+        render[0].run();
+        android.widget.ScrollView sv = new android.widget.ScrollView(this);
+        sv.addView(box);
+        dialog().setTitle("Akzentfarbe").setView(sv)
+                .setPositiveButton("Fertig", null)
+                .setNeutralButton("Eigene Farbe", new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface d, int w) {
+                        askText("Eigene Farbe (Hex, z. B. #4CC3E0)",
+                                String.format("#%06X", prefs.accent() & 0xFFFFFF), new TextEntered() {
+                                    @Override
+                                    public void entered(String t) {
+                                        try {
+                                            String h = t.trim();
+                                            if (!h.startsWith("#")) h = "#" + h;
+                                            prefs.accent(android.graphics.Color.parseColor(h));
+                                            rebuild();
+                                        } catch (Exception e) {
+                                            toast("Ungültiger Farbcode");
+                                        }
+                                        accentPicker();
+                                    }
+                                });
+                    }
+                }).show();
+    }
+
     private static void deleteTree(java.io.File f) {
         java.io.File[] l = f.listFiles();
         if (l != null) for (java.io.File c : l) deleteTree(c);
@@ -2220,36 +2426,5 @@ public final class MainActivity extends Activity implements Gps.Listener, Music.
 
     private void toast(String s) {
         Toast.makeText(this, s, Toast.LENGTH_SHORT).show();
-    }
-
-    /** Dünner Fortschrittsbalken für die Musik. */
-    private static final class ProgressLine extends View {
-        private final Paint bg = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint fg = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final RectF r = new RectF();
-        private float value = -1;
-
-        ProgressLine(Context c) {
-            super(c);
-            bg.setColor(Ui.line == 0 ? 0x22FFFFFF : Ui.withAlpha(Ui.textFaint, 0x55));
-            fg.setColor(Ui.accent);
-        }
-
-        void set(float v) {
-            if (Math.abs(v - value) < 0.001f) return;
-            value = v;
-            invalidate();
-        }
-
-        @Override
-        protected void onDraw(Canvas c) {
-            float h = getHeight(), rad = h / 2f;
-            r.set(0, 0, getWidth(), h);
-            c.drawRoundRect(r, rad, rad, bg);
-            if (value >= 0) {
-                r.right = getWidth() * Math.max(0, Math.min(1, value));
-                c.drawRoundRect(r, rad, rad, fg);
-            }
-        }
     }
 }

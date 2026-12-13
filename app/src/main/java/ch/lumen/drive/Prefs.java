@@ -14,8 +14,17 @@ final class Prefs {
     static final int BAR_LEFT = 0, BAR_RIGHT = 1, BAR_BOTTOM = 2;
     static final String[] BAR_NAMES = {"Links", "Rechts", "Unten"};
 
-    static final int[] ACCENTS = {0xFF4FA3FF, 0xFF34C759, 0xFFFF9F0A, 0xFFFF453A, 0xFFBF5AF2, 0xFF64D2FF, 0xFFE5E5EA, 0xFF4CC3E0};
-    static final String[] ACCENT_NAMES = {"Blau", "Grün", "Orange", "Rot", "Violett", "Türkis", "Silber", "Lumen-Türkis (Logo)"};
+    /** Vorschläge für die Akzentfarbe; daraus wird die ganze Palette berechnet. Eigene Farben sind auch möglich. */
+    static final int[] ACCENTS = {
+            0xFF4CC3E0, 0xFF1E88E5, 0xFF3F51B5, 0xFF7E57C2, 0xFFAB47BC, 0xFFEC407A,
+            0xFFE53935, 0xFFFF7043, 0xFFFB8C00, 0xFFF2A93B, 0xFFFDD835, 0xFFC0CA33,
+            0xFF7CB342, 0xFF43A047, 0xFF26A69A, 0xFF00897B, 0xFF8D6E63, 0xFF90A4AE};
+    static final String[] ACCENT_NAMES = {
+            "Lumen-Türkis", "Blau", "Indigo", "Violett", "Lila", "Pink",
+            "Rot", "Koralle", "Orange", "Bernstein", "Gelb", "Limette",
+            "Hellgrün", "Grün", "Mint", "Petrol", "Braun", "Schiefer"};
+    private static final int[] OLD_ACCENTS = {0xFF4FA3FF, 0xFF34C759, 0xFFFF9F0A, 0xFFFF453A, 0xFFBF5AF2,
+            0xFF64D2FF, 0xFFE5E5EA, 0xFF4CC3E0};
 
     static final int[] SCALES = {85, 100, 115, 130};
 
@@ -31,12 +40,22 @@ final class Prefs {
     int bar() { return sp.getInt("bar", BAR_LEFT); }
     void bar(int v) { sp.edit().putInt("bar", v).apply(); }
 
-    int accentIndex() {
-        int i = sp.getInt("accent", 0);
-        return i < 0 || i >= ACCENTS.length ? 0 : i;
+    /** Akzentfarbe (Seed). Übernimmt die Wahl aus Versionen vor 2.1. */
+    int accent() {
+        if (sp.contains("accent_color")) return sp.getInt("accent_color", ACCENTS[0]);
+        if (sp.contains("accent")) {
+            int i = sp.getInt("accent", 0);
+            return i >= 0 && i < OLD_ACCENTS.length ? OLD_ACCENTS[i] : ACCENTS[0];
+        }
+        return ACCENTS[0];
     }
-    void accentIndex(int v) { sp.edit().putInt("accent", v).apply(); }
-    int accent() { return ACCENTS[accentIndex()]; }
+    void accent(int color) { sp.edit().putInt("accent_color", color | 0xFF000000).apply(); }
+
+    String accentName() {
+        int c = accent();
+        for (int i = 0; i < ACCENTS.length; i++) if (ACCENTS[i] == c) return ACCENT_NAMES[i];
+        return String.format("Eigene (#%06X)", c & 0xFFFFFF);
+    }
 
     static final int ICON_MONO = 0, ICON_ACCENT = 1, ICON_COLOR = 2;
     static final String[] ICON_NAMES = {"Einfarbig", "Akzentfarbe", "Original"};

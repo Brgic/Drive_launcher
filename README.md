@@ -1,8 +1,9 @@
 # Lumen Drive
 
 Schlanker Startbildschirm für Android-Head-Units (gebaut für ein BT4 mit Android 11 und 10.1"-Display).
-Funktionen und Aufbau lehnen sich an [openlauncher](https://github.com/dw2lam/openlauncher) an. Der Look liegt
-zwischen Werks-Cockpit und Lumen TV: feste Kacheln auf dunklem Grund, eine Akzentfarbe.
+Funktionen und Aufbau lehnen sich an [openlauncher](https://github.com/dw2lam/openlauncher) an. Der Look folgt
+Material 3 Expressive: Formen, Wellen-Fortschritt, verbundene Knopfgruppen und eine Palette, die aus
+der gewählten Akzentfarbe berechnet wird (18 Vorschläge oder eigene Farbe).
 
 ## Funktionen
 
@@ -41,4 +42,4 @@ Als Startbildschirm festlegen: Einstellungen (Tipp aufs Logo oben rechts) → �
 Jeder Push auf `main` baut die APK per GitHub Actions und veröffentlicht sie als Release.
 Reines Android-Framework, keine Abhängigkeiten.
 
-Adresssuche © OpenStreetMap-Mitwirkende (Nominatim).
+Adresssuche © OpenStreetMap-Mitwirkende (Nominatim). Schrift: Roboto Flex (SIL Open Font License, siehe assets/fonts).

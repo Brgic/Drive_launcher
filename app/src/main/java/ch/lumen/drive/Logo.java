@@ -37,7 +37,7 @@ final class Logo extends View {
 
         // Kachel hell auf dunklem Grund, dunkel auf hellem Grund
         tile.setColor(Ui.night ? 0xFFEDEBE7 : 0xFF15181D);
-        light.setColor(Ui.accent);
+        light.setColor(Ui.seed); // Spalt in der gewählten Akzentfarbe selbst
 
         c.save();
         c.translate(ox, oy);
